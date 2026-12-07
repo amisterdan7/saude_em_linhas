@@ -10,7 +10,7 @@ O **Saúde em Linhas** é uma aplicação web em que a pessoa escreve, de forma 
 
 ## Funcionalidades
 
-- **Relato anônimo** — nenhum dado pessoal é solicitado; o texto é limitado a 2.000 caracteres.
+- **Relato anônimo** — nenhum dado pessoal é solicitado; o texto é limitado a 2.000 caracteres. O envio exige consentimento (ver `/privacidade`).
 - **Carta de apoio personalizada** — resposta empática, no formato de uma carta, gerada por IA.
 - **Identificação da emoção predominante** — com categoria (`crise`, `burnout`, `ansiedade`, `estresse`, `tristeza`, `geral`) e nível de risco (`baixo`, `medio`, `alto`).
 - **Nível de urgência (1 a 3)**
@@ -85,7 +85,7 @@ saude_em_linhas/
 |---|---|---|
 | `GET` | `/` | Página principal |
 | `GET` | `/api` | Informações básicas da API |
-| `POST` | `/relato` | Envia um relato (`{ "conteudo": "..." }`) e retorna carta, emoção, urgência e recomendações |
+| `POST` | `/relato` | Envia um relato (`{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true }`) e retorna carta, emoção, urgência e recomendações |
 
 Exemplo de resposta do `POST /relato`:
 

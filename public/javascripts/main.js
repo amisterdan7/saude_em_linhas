@@ -1,15 +1,9 @@
-// ── Design tokens ──
-const T = {
-	amber: "#FAC775",
-	amberDim: "rgba(250,199,117,0.12)",
-	amberGlow: "rgba(250,199,117,0.25)",
-	blue: "#85B7EB",
-	blueDim: "rgba(133,183,235,0.12)",
-	lilac: "#C0A9F0",
-	lilacDim: "rgba(192,169,240,0.12)",
-	mint: "#7ECFB3",
-	mintDim: "rgba(126,207,179,0.12)",
-};
+// Regra deste arquivo: nada vindo da API passa por innerHTML.
+// Texto entra com textContent e links só são criados para http/https.
+
+const MAX_CHARS = 2000; // mesmo limite do controller
+const MIN_CHARS = 10;
+const TIMEOUT_MS = 90000;
 
 // ── SVG icons (inline) ──
 const ICONS = {
@@ -34,611 +28,296 @@ const ICONS = {
 	chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
 };
 
-// ── Recommendations ──
-const RECS = {
-	crise: [
-		{
-			icon: "phone",
-			label: "CVV — Ligue 188",
-			desc: "Apoio gratuito e sigiloso 24 horas.",
-			btn: "LIGAR",
-			url: "https://www.cvv.org.br/",
-			color: T.amber,
-			dim: T.amberDim,
-		},
-		{
-			icon: "heart",
-			label: "Chat CVV",
-			desc: "Converse agora com um voluntário.",
-			btn: "ACESSAR",
-			url: "https://www.cvv.org.br/chat/",
-			color: T.lilac,
-			dim: T.lilacDim,
-		},
-		{
-			icon: "users",
-			label: "CAPS",
-			desc: "Rede pública de saúde mental.",
-			btn: "VER",
-			url: "https://www.gov.br/saude",
-			color: T.blue,
-			dim: T.blueDim,
-		},
-		{
-			icon: "shield",
-			label: "Rede de Apoio",
-			desc: "Fale com alguém de confiança agora.",
-			btn: "SAIBA MAIS",
-			url: "https://www.cvv.org.br/",
-			color: T.mint,
-			dim: T.mintDim,
-		},
-	],
-	burnout: [
-		{
-			icon: "coffee",
-			label: "Pausa Consciente",
-			desc: "Técnicas de descanso para recarregar.",
-			btn: "PRATICAR",
-			url: "https://www.youtube.com/watch?v=tybOi4hjZFQ",
-			color: T.amber,
-			dim: T.amberDim,
-		},
-		{
-			icon: "wind",
-			label: "Respiração",
-			desc: "Exercícios para aliviar o esgotamento.",
-			btn: "RESPIRAR",
-			url: "https://www.youtube.com/watch?v=z6X5oEIg6Ak",
-			color: T.blue,
-			dim: T.blueDim,
-		},
-		{
-			icon: "clipboard",
-			label: "Guia Burnout",
-			desc: "OMS: o que é burnout e como se recuperar.",
-			btn: "LER",
-			url: "https://www.who.int/news/item/28-05-2019-burn-out-an-occupational-phenomenon",
-			color: T.lilac,
-			dim: T.lilacDim,
-		},
-		{
-			icon: "users",
-			label: "Fale com o RH",
-			desc: "Apoio, redistribuição e suporte disponíveis.",
-			btn: "ORIENTAÇÕES",
-			url: "https://www.gov.br/saude",
-			color: T.mint,
-			dim: T.mintDim,
-		},
-	],
-	ansiedade: [
-		{
-			icon: "wind",
-			label: "Respiração 4-7-8",
-			desc: "Técnica rápida para acalmar a ansiedade.",
-			btn: "RESPIRAR",
-			url: "https://www.youtube.com/watch?v=2w-FNiySmKk",
-			color: T.blue,
-			dim: T.blueDim,
-		},
-		{
-			icon: "brain",
-			label: "Grounding 5-4-3",
-			desc: "Exercício sensorial: traga-se ao presente.",
-			btn: "PRATICAR",
-			url: "https://www.youtube.com/watch?v=30VMIEmA114",
-			color: T.lilac,
-			dim: T.lilacDim,
-		},
-		{
-			icon: "headphones",
-			label: "Sons da Natureza",
-			desc: "Playlists relaxantes para acalmar a mente.",
-			btn: "OUVIR",
-			url: "https://www.youtube.com/watch?v=UfcAVejslrU&list=OLAK5uy_lBLi4hCNijjVXo0gQrr0WaeTNLrrczgUI",
-			color: T.amber,
-			dim: T.amberDim,
-		},
-		{
-			icon: "bookopen",
-			label: "Leitura",
-			desc: "Artigos sobre ansiedade no trabalho.",
-			btn: "LER",
-			url: "https://www.cvv.org.br/blog/",
-			color: T.mint,
-			dim: T.mintDim,
-		},
-	],
-	estresse: [
-		{
-			icon: "headphones",
-			label: "Músicas Lo-fi",
-			desc: "Sons relaxantes para concentrar e acalmar.",
-			btn: "OUVIR",
-			url: "https://www.youtube.com/watch?v=paL0E4NnnVU&list=RDpaL0E4NnnVU&start_radio=1",
-			color: T.amber,
-			dim: T.amberDim,
-		},
-		{
-			icon: "activity",
-			label: "Movimento",
-			desc: "5 min de alongamento para soltar a tensão.",
-			btn: "FAZER",
-			url: "https://www.youtube.com/watch?v=qULTwquOuT4",
-			color: T.mint,
-			dim: T.mintDim,
-		},
-		{
-			icon: "clipboard",
-			label: "Organize",
-			desc: "Priorize tarefas e reduza o caos mental.",
-			btn: "VER",
-			url: "https://www.youtube.com/watch?v=0sNaKZ7UPh4",
-			color: T.blue,
-			dim: T.blueDim,
-		},
-		{
-			icon: "coffee",
-			label: "Micro-pausas",
-			desc: "Pausas que realmente renovam a energia.",
-			btn: "APRENDER",
-			url: "https://www.youtube.com/watch?v=tybOi4hjZFQ",
-			color: T.lilac,
-			dim: T.lilacDim,
-		},
-	],
-	tristeza: [
-		{
-			icon: "headphones",
-			label: "Playlist Afeto",
-			desc: "Músicas acolhedoras para te acompanhar.",
-			btn: "OUVIR",
-			url: "https://www.youtube.com/watch?v=UfcAVejslrU&list=RDUfcAVejslrU&start_radio=1",
-			color: T.lilac,
-			dim: T.lilacDim,
-		},
-		{
-			icon: "sun",
-			label: "Luz do Dia",
-			desc: "Movimento leve e sol elevam o humor.",
-			btn: "SAIBA MAIS",
-			url: "https://www.youtube.com/watch?v=RcGyVTAoXEU",
-			color: T.amber,
-			dim: T.amberDim,
-		},
-		{
-			icon: "bookopen",
-			label: "Autocompaixão",
-			desc: "Ser gentil consigo mesmo tem ciência.",
-			btn: "LER",
-			url: "https://www.cvv.org.br/blog/",
-			color: T.mint,
-			dim: T.mintDim,
-		},
-		{
-			icon: "smile",
-			label: "Apoio Emocional",
-			desc: "CVV oferece escuta gratuita, sem julgamentos.",
-			btn: "ACESSAR",
-			url: "https://www.cvv.org.br/",
-			color: T.blue,
-			dim: T.blueDim,
-		},
-	],
-	geral: [
-		{
-			icon: "headphones",
-			label: "Músicas",
-			desc: "Sons relaxantes para acalmar sua mente.",
-			btn: "OUVIR",
-			url: "https://open.spotify.com/playlist/37i9dQZF1DX3rxVfibe1L0",
-			color: T.amber,
-			dim: T.amberDim,
-		},
-		{
-			icon: "bookopen",
-			label: "Leituras",
-			desc: "Conteúdos para refletir e cuidar de você.",
-			btn: "LER",
-			url: "https://www.cvv.org.br/blog/",
-			color: T.blue,
-			dim: T.blueDim,
-		},
-		{
-			icon: "brain",
-			label: "Relaxamento",
-			desc: "Exercícios para respirar, meditar e relaxar.",
-			btn: "PRATICAR",
-			url: "https://www.youtube.com/watch?v=z6X5oEIg6Ak",
-			color: T.lilac,
-			dim: T.lilacDim,
-		},
-		{
-			icon: "gamepad",
-			label: "Atividades",
-			desc: "Jogos leves para descontrair a mente.",
-			btn: "JOGAR",
-			url: "https://www.lumosity.com/",
-			color: T.mint,
-			dim: T.mintDim,
-		},
-	],
-};
-
 // ── Steps ──
 const STEPS = [
-	{
-		icon: "filetxt",
-		num: "01",
-		label: "Recebida",
-		desc: "Lida com segurança e anonimato total.",
-		color: T.amber,
-	},
-	{
-		icon: "brain",
-		num: "02",
-		label: "Analisada",
-		desc: "Emoções identificadas por processamento NLP.",
-		color: T.blue,
-	},
-	{
-		icon: "heart",
-		num: "03",
-		label: "Classificada",
-		desc: "Nível de risco e impacto avaliados.",
-		color: T.lilac,
-	},
-	{
-		icon: "sparkles",
-		num: "04",
-		label: "Recomendada",
-		desc: "Conteúdos personalizados selecionados.",
-		color: T.mint,
-	},
-	{
-		icon: "check",
-		num: "05",
-		label: "Respondida",
-		desc: "Você recebe apoio e sugestões de cuidado.",
-		color: T.amber,
-	},
+	{ icon: "filetxt", label: "Recebida", desc: "Sua carta é salva sem pedir seu nome." },
+	{ icon: "brain", label: "Analisada", desc: "Uma IA lê o texto e identifica emoções." },
+	{ icon: "heart", label: "Classificada", desc: "A IA estima o nível de urgência." },
+	{ icon: "sparkles", label: "Recomendada", desc: "Sugestões de músicas, livros e links." },
+	{ icon: "check", label: "Respondida", desc: "Você recebe uma carta de apoio." },
 ];
 
+const $ = (id) => document.getElementById(id);
+
+function el(tag, className, text) {
+	const node = document.createElement(tag);
+	if (className) node.className = className;
+	if (text !== undefined) node.textContent = text;
+	return node;
+}
+
+// Único uso de innerHTML: SVGs fixos definidos neste arquivo
+function icon(name) {
+	const span = el("span", "icon");
+	span.setAttribute("aria-hidden", "true");
+	span.innerHTML = ICONS[name];
+	return span;
+}
+
+function safeUrl(value) {
+	if (typeof value !== "string") return null;
+	try {
+		const url = new URL(value);
+		return ["http:", "https:"].includes(url.protocol) ? url.href : null;
+	} catch {
+		return null;
+	}
+}
+
+const asText = (value) => (typeof value === "string" ? value : "");
+
 // ── Render steps ──
-const stepsRow = document.getElementById("stepsRow");
 STEPS.forEach((step, i) => {
-	const wrap = document.createElement("div");
-	wrap.className = "step-wrap";
-	wrap.innerHTML = `
-        <div class="step-content">
-          <div class="step-icon" style="background:${step.color}10;border:1px solid ${step.color}30">
-            <span style="color:${step.color}">${ICONS[step.icon]}</span>
-            <span class="step-num" style="background:${step.color}22;border:1px solid ${step.color}55;color:${step.color}">${step.num}</span>
-          </div>
-          <span class="step-label">${step.label}</span>
-          <span class="step-desc">${step.desc}</span>
-        </div>
-        ${i < STEPS.length - 1 ? `<div class="step-arrow">${ICONS.arrowright}</div>` : ""}
-      `;
-	stepsRow.appendChild(wrap);
+	const item = el("li", "step-wrap");
+	const content = el("div", "step-content");
+	const box = el("div", "step-icon");
+	box.append(icon(step.icon));
+	content.append(box, el("span", "step-label", step.label), el("span", "step-desc", step.desc));
+	item.append(content);
+	if (i < STEPS.length - 1) {
+		const arrow = el("div", "step-arrow");
+		arrow.append(icon("arrowright"));
+		item.append(arrow);
+	}
+	$("stepsRow").append(item);
 });
 
-// ── Analyze logic ──
-function analyze(text) {
-	const t = text.toLowerCase();
-	const has = (words) => words.some((w) => t.includes(w));
-
-	if (
-		has(["desistir", "me machucar", "suicídio", "suicidio", "não vale a pena"])
-	)
-		return {
-			emotionKey: "crise",
-			emotion: "Crise emocional",
-			letter: `Olá,\n\nSua carta chegou até nós e estamos aqui com você agora.\n\nO que você está sentindo é real e sério. Você não precisa passar por isso sozinho.\n\nPor favor, entre em contato agora:\n📞 CVV — Ligue 188, gratuito 24 horas\n💬 cvv.org.br — chat online\n\nVocê importa. Cada dia traz uma nova possibilidade.\n\nAtenciosamente,\nSistema de Apoio Emocional`,
-		};
-
-	if (
-		has(["burnout", "esgotado", "exausto", "não aguento mais", "esgotamento"])
-	)
-		return {
-			emotionKey: "burnout",
-			emotion: "Esgotamento profissional",
-			letter: `Olá,\n\nPercebemos sinais de esgotamento profundo em sua carta.\n\nO que você vive tem nome: burnout. Reconhecê-lo já é coragem.\n\nEle não é fraqueza — é o resultado de dar demais sem se recarregar. Seu corpo e sua mente pedem atenção.\n\nAlgumas coisas que podem ajudar agora:\n→ Converse com o médico do trabalho ou RH.\n→ Reserve pausas reais durante o dia.\n→ Evite levar trabalho para casa esta semana.\n\nVocê merece cuidado tanto quanto entrega.\n\nAtenciosamente,\nSistema de Apoio Emocional`,
-		};
-
-	if (
-		has([
-			"ansiedade",
-			"ansioso",
-			"ansiosa",
-			"preocupado",
-			"preocupada",
-			"medo",
-			"nervoso",
-			"nervosa",
-			"angústia",
-		])
-	)
-		return {
-			emotionKey: "ansiedade",
-			emotion: "Ansiedade identificada",
-			letter: `Olá,\n\nSua carta chegou com sinais de ansiedade e preocupação intensa.\n\nO que você sente é real e válido. A ansiedade é o sistema de proteção do corpo em overdrive.\n\nQuando aparecer, tente:\n→ Respire: 4 segundos inspirando, 7 segurando, 8 expirando.\n→ Nomeie 5 coisas que você vê ao redor agora.\n→ Escreva o que preocupa — você já fez isso aqui!\n\nSe for frequente, um psicólogo pode ajudar muito.\n\nAtenciosamente,\nSistema de Apoio Emocional`,
-		};
-
-	if (
-		has([
-			"estresse",
-			"estressado",
-			"estressada",
-			"pressão",
-			"sobrecarregado",
-			"sobrecarga",
-			"cansado",
-			"cansada",
-		])
-	)
-		return {
-			emotionKey: "estresse",
-			emotion: "Estresse e sobrecarga",
-			letter: `Olá,\n\nPercebemos sinais de estresse e sobrecarga emocional.\n\nMomentos assim são comuns quando acumulamos muitas responsabilidades. Você se importa muito — com o trabalho, com os outros. E isso é bonito, mas cansa.\n\nSugestões para essa semana:\n→ Liste o que é urgente de verdade.\n→ Delegue o que for possível.\n→ Reserve 10 minutos só para você.\n\nConte conosco sempre que precisar.\n\nAtenciosamente,\nSistema de Apoio Emocional`,
-		};
-
-	if (
-		has([
-			"triste",
-			"tristeza",
-			"deprimido",
-			"deprimida",
-			"sem vontade",
-			"vazio",
-			"sozinho",
-			"sozinha",
-		])
-	)
-		return {
-			emotionKey: "tristeza",
-			emotion: "Tristeza identificada",
-			letter: `Olá,\n\nSua carta chegou com uma tristeza que não passa despercebida.\n\nSentir tristeza não é fraqueza — é sinal de que você sente, de que algo importa para você.\n\nPermitir-se sentir já é um ato de coragem.\n\nHoje, tente:\n→ Fazer algo pequeno que te traz alegria.\n→ Conversar com alguém de confiança.\n→ Ser gentil consigo mesmo como seria com um amigo.\n\nVocê merece apoio.\n\nAtenciosamente,\nSistema de Apoio Emocional`,
-		};
-
-	return {
-		emotionKey: "geral",
-		emotion: "Bem-estar geral",
-		letter: `Olá,\n\nSua carta foi recebida com atenção e cuidado.\n\nObrigado por compartilhar o que está sentindo. Cada palavra importa, e o simples ato de colocar sentimentos para fora já é terapêutico.\n\nLembre-se de cuidar de você hoje:\n→ Uma pausa de 5 minutos pode mudar o tom do seu dia.\n→ Hidrate-se e coma algo nutritivo.\n→ Reconheça uma coisa boa que aconteceu.\n\nO autocuidado não é egoísmo — é necessidade.\n\nAtenciosamente,\nSistema de Apoio Emocional`,
-	};
-}
-
 // ── State ──
-let letterValue = "";
+const input = $("letterInput");
+const sendBtn = $("sendBtn");
+const consents = [$("consentData"), $("consentTransfer")];
 let sending = false;
-let typingInterval = null;
+let currentLetter = "";
 
-function handleInput(el) {
-	letterValue = el.value.slice(0, 1000);
-	el.value = letterValue;
-	document.getElementById("charCount").textContent =
-		`${letterValue.length}/1000 caracteres`;
-
-	// Dots
-	const dots = document.getElementById("dots");
-	if (letterValue.length > 0) {
-		const active = Math.ceil(letterValue.length / 200);
-		dots.innerHTML = [0, 1, 2, 3, 4]
-			.map((i) => `<div class="dot${i < active ? " active" : ""}"></div>`)
-			.join("");
-	} else {
-		dots.innerHTML = "";
+function updateCounter() {
+	const length = input.value.length;
+	$("charCount").textContent = `${length}/${MAX_CHARS} caracteres`;
+	const dots = [];
+	if (length > 0) {
+		const active = Math.ceil(length / (MAX_CHARS / 5));
+		for (let i = 0; i < 5; i++) dots.push(el("div", i < active ? "dot active" : "dot"));
 	}
-
-	// Button
-	const btn = document.getElementById("sendBtn");
-	btn.disabled = !letterValue.trim() || sending;
+	$("dots").replaceChildren(...dots);
 }
 
-async function handleSend() {
-	if (!letterValue.trim() || sending) return;
-	sending = true;
+function showFormError(message, field) {
+	$("formError").textContent = message;
+	$("formError").classList.remove("hidden");
+	field.setAttribute("aria-invalid", "true");
+	field.focus();
+}
 
-	const btn = document.getElementById("sendBtn");
-	btn.disabled = true;
-	btn.innerHTML = `<span class="spin">${ICONS.sparkles}</span> ANALISANDO…`;
+function clearFormError() {
+	$("formError").textContent = "";
+	$("formError").classList.add("hidden");
+	[input, ...consents].forEach((f) => f.removeAttribute("aria-invalid"));
+}
 
+function setSending(value) {
+	sending = value;
+	// aria-disabled em vez de disabled: o foco do teclado não se perde
+	sendBtn.setAttribute("aria-disabled", String(value));
+	input.readOnly = value;
+	$("sendLabel").textContent = value ? "ANALISANDO…" : "ENVIAR CARTA";
+}
+
+class UserError extends Error {}
+
+async function requestAnalysis(conteudo) {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 	try {
 		const resp = await fetch("/relato", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ conteudo: letterValue }),
+			body: JSON.stringify({
+				conteudo,
+				consentimento: consents[0].checked,
+				consentimento_internacional: consents[1].checked,
+			}),
+			signal: controller.signal,
 		});
+		const data = await resp.json().catch(() => null);
 
-		if (!resp.ok) throw new Error("Erro no servidor");
+		if (!resp.ok) {
+			if (resp.status === 400 && data?.erro) throw new UserError(data.erro);
+			if (resp.status === 429)
+				throw new UserError("Muitos envios em pouco tempo. Aguarde um pouco e tente de novo.");
+			if (resp.status === 502)
+				throw new UserError("O serviço de inteligência artificial não respondeu. Tente de novo em alguns minutos.");
+			throw new UserError(`O servidor teve um problema (erro ${resp.status}). Tente de novo mais tarde.`);
+		}
+		if (!data || !asText(data.conselho).trim())
+			throw new UserError("A resposta veio vazia ou incompleta. Tente de novo.");
+		return data;
+	} catch (err) {
+		if (err instanceof UserError) throw err;
+		if (err.name === "AbortError")
+			throw new UserError("A resposta demorou demais. Sua carta pode ter sido recebida, mas a resposta não chegou.");
+		throw new UserError("Não conseguimos falar com o servidor. Verifique sua conexão e tente de novo.");
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
-		const data = await resp.json();
+async function handleSend() {
+	if (sending) return;
+	clearFormError();
 
-		// Exibe o grid de resultado
-		document.getElementById("resultGrid").classList.remove("hidden");
+	const text = input.value.trim();
+	if (text.length < MIN_CHARS)
+		return showFormError(`Escreva pelo menos ${MIN_CHARS} caracteres antes de enviar.`, input);
+	const missing = consents.find((box) => !box.checked);
+	if (missing) return showFormError("Para enviar, marque as duas autorizações.", missing);
 
-		// Chip de emoção
-		document.getElementById("emotionLabel").textContent = (
-			data.emocao?.nome_emocao || "Emoção identificada"
-		).toUpperCase();
+	setSending(true);
+	$("errorBox").classList.add("hidden");
+	$("resultGrid").classList.add("hidden");
+	$("status").textContent = "Analisando sua carta. Isso pode levar alguns segundos.";
 
-		// Recomendações com dados reais da IA
-		renderRecs(data);
-
-		// Typewriter com a carta da IA
-		typewrite(data.conselho);
-
-		setTimeout(() => {
-			document
-				.getElementById("resultGrid")
-				.scrollIntoView({ behavior: "smooth", block: "start" });
-		}, 400);
+	try {
+		showResult(await requestAnalysis(text));
 	} catch (err) {
 		console.error(err);
-		// Fallback: usa análise local se a API falhar
-		const result = analyze(letterValue);
-		document.getElementById("resultGrid").classList.remove("hidden");
-		document.getElementById("emotionLabel").textContent =
-			result.emotion.toUpperCase();
-		renderRecsLocal(result.emotionKey);
-		typewrite(result.letter);
+		showError(
+			err instanceof UserError ? err.message : "Algo deu errado ao mostrar a resposta.",
+		);
 	} finally {
-		sending = false;
-		btn.disabled = !letterValue.trim();
-		btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> ENVIAR CARTA`;
+		setSending(false);
 	}
 }
 
-function typewrite(text) {
-	const el = document.getElementById("responseText");
-	const cursor = document.getElementById("cursor");
-	const actions = document.getElementById("respActions");
-	cursor.style.display = "inline";
-	actions.classList.add("hidden");
-	el.textContent = "";
-	let i = 0;
-	if (typingInterval) clearInterval(typingInterval);
-	typingInterval = setInterval(() => {
-		i++;
-		el.textContent = text.slice(0, i);
-		if (i >= text.length) {
-			clearInterval(typingInterval);
-			cursor.style.display = "none";
-			actions.classList.remove("hidden");
-		}
-	}, 13);
+function reveal(target, focusTarget) {
+	const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	focusTarget.focus({ preventScroll: true });
+	target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 }
 
-// Renderiza recomendações com dados reais da IA
-function renderRecs(data) {
-	const grid = document.getElementById("recsGrid");
-	grid.innerHTML = "";
+function showError(message) {
+	$("status").textContent = "";
+	$("errorMessage").textContent = `${message} Seu texto continua na caixa.`;
+	$("errorBox").classList.remove("hidden");
+	reveal($("errorBox"), $("errorBox"));
+}
 
+function showResult(data) {
+	const urgency = Number(data.nivel_urgencia);
+	const urgent = urgency === 2 || urgency === 3;
+	// A faixa aparece antes de tudo, para não depender do resto da tela
+	$("cvvBar").classList.toggle("hidden", !urgent);
+	document.body.classList.toggle("has-cvv-bar", urgent);
+
+	currentLetter = data.conselho;
+	$("responseText").textContent = currentLetter;
+	$("emotionLabel").textContent = (
+		asText(data.emocao?.nome_emocao) || "Emoção não identificada"
+	).toUpperCase();
+	$("actionStatus").textContent = "";
+	renderRecs(data, urgency);
+
+	$("resultGrid").classList.remove("hidden");
+	$("status").textContent = urgent
+		? "Sua resposta chegou. O CVV atende no telefone 188."
+		: "Sua resposta chegou.";
+	reveal($("resultGrid"), $("respTitle"));
+}
+
+function recCard(rec) {
+	const item = el("li", `rec-item rec-${rec.tone}`);
+	const box = el("div", "rec-icon");
+	box.append(icon(rec.icon));
+	item.append(box, el("span", "rec-name", rec.label), el("span", "rec-desc", rec.desc));
+
+	const url = rec.url === "tel:188" ? rec.url : safeUrl(rec.url);
+	if (url) {
+		const link = el("a", "rec-btn", rec.btn);
+		link.href = url;
+		if (!url.startsWith("tel:")) {
+			link.target = "_blank";
+			link.rel = "noopener noreferrer";
+		}
+		link.setAttribute("aria-label", `${rec.btn}: ${rec.label}`);
+		link.append(icon("chevron"));
+		item.append(link);
+	}
+	return item;
+}
+
+function renderRecs(data, urgency) {
+	const list = (value, max) =>
+		(Array.isArray(value) ? value : []).filter((v) => v && typeof v === "object").slice(0, max);
 	const items = [];
 
-	// Músicas
-	(data.musicas || []).slice(0, 2).forEach((m) => {
-		items.push({
-			icon: "headphones",
-			label: m.titulo,
-			desc: m.artista,
-			btn: "OUVIR",
-			url: m.url || "https://open.spotify.com",
-			color: T.amber,
-			dim: T.amberDim,
-		});
-	});
+	if (urgency === 3)
+		items.push({ icon: "phone", tone: "a", label: "CVV — Ligue 188", desc: "Apoio gratuito e sigiloso 24 horas.", btn: "LIGAR", url: "tel:188" });
 
-	// Livros
-	(data.livros || []).slice(0, 1).forEach((l) => {
+	list(data.musicas, 2).forEach((m) =>
+		items.push({ icon: "headphones", tone: "a", label: asText(m.titulo), desc: asText(m.artista), btn: "OUVIR", url: m.url }),
+	);
+	list(data.livros, 1).forEach((l) =>
 		items.push({
 			icon: "bookopen",
-			label: l.titulo,
-			desc: `${l.autor} — ${l.descricao}`,
-			btn: "VER",
-			url: `https://www.google.com/search?q=${encodeURIComponent(l.titulo + " " + l.autor)}`,
-			color: T.lilac,
-			dim: T.lilacDim,
-		});
-	});
+			tone: "b",
+			label: asText(l.titulo),
+			desc: [asText(l.autor), asText(l.descricao)].filter(Boolean).join(" — "),
+			btn: "BUSCAR",
+			url: `https://www.google.com/search?q=${encodeURIComponent(`${asText(l.titulo)} ${asText(l.autor)}`)}`,
+		}),
+	);
+	list(data.links, 1).forEach((k) =>
+		items.push({ icon: "heart", tone: "c", label: asText(k.titulo), desc: asText(k.descricao), btn: "ACESSAR", url: k.url }),
+	);
 
-	// Links
-	(data.links || []).slice(0, 1).forEach((lk) => {
-		items.push({
-			icon: "heart",
-			label: lk.titulo,
-			desc: lk.descricao,
-			btn: "ACESSAR",
-			url: lk.url,
-			color: T.mint,
-			dim: T.mintDim,
-		});
-	});
-
-	// Se urgente, força CVV no topo
-	if (data.nivel_urgencia === 3) {
-		items.unshift({
-			icon: "phone",
-			label: "CVV — Ligue 188",
-			desc: "Apoio gratuito e sigiloso 24 horas.",
-			btn: "LIGAR",
-			url: "https://www.cvv.org.br/",
-			color: T.amber,
-			dim: T.amberDim,
-		});
-	}
-
-	items.forEach((rec, i) => {
-		const item = document.createElement("div");
-		item.className = "rec-item";
-		item.style.animationDelay = `${0.1 + i * 0.08}s`;
-		item.innerHTML = `
-      <div class="rec-glow" style="background:${rec.dim}"></div>
-      <div class="rec-icon" style="background:${rec.color}15;border:1px solid ${rec.color}33">
-        <span style="color:${rec.color}">${ICONS[rec.icon]}</span>
-      </div>
-      <span class="rec-name">${rec.label}</span>
-      <span class="rec-desc">${rec.desc}</span>
-      <a href="${rec.url}" target="_blank" rel="noopener noreferrer"
-         class="rec-btn"
-         style="background:${rec.color}18;border-color:${rec.color}44;color:${rec.color}"
-         onmouseover="this.style.background='${rec.color}30'"
-         onmouseout="this.style.background='${rec.color}18'"
-      >${rec.btn} <span>${ICONS.chevron}</span></a>
-    `;
-		grid.appendChild(item);
-	});
+	const cards = items.filter((rec) => rec.label).map(recCard);
+	$("recsGrid").replaceChildren(
+		...(cards.length ? cards : [el("li", "recs-empty", "Não houve recomendações desta vez.")]),
+	);
 }
 
-// Fallback local (mantém o comportamento original se a API falhar)
-function renderRecsLocal(key) {
-	const grid = document.getElementById("recsGrid");
-	grid.innerHTML = "";
-	(RECS[key] || RECS.geral).forEach((rec, i) => {
-		const item = document.createElement("div");
-		item.className = "rec-item";
-		item.style.animationDelay = `${0.1 + i * 0.08}s`;
-		item.innerHTML = `
-      <div class="rec-glow" style="background:${rec.dim}"></div>
-      <div class="rec-icon" style="background:${rec.color}15;border:1px solid ${rec.color}33">
-        <span style="color:${rec.color}">${ICONS[rec.icon]}</span>
-      </div>
-      <span class="rec-name">${rec.label}</span>
-      <span class="rec-desc">${rec.desc}</span>
-      <a href="${rec.url}" target="_blank" rel="noopener noreferrer"
-         class="rec-btn"
-         style="background:${rec.color}18;border-color:${rec.color}44;color:${rec.color}"
-         onmouseover="this.style.background='${rec.color}30'"
-         onmouseout="this.style.background='${rec.color}18'"
-      >${rec.btn} <span>${ICONS.chevron}</span></a>
-    `;
-		grid.appendChild(item);
-	});
+async function copyLetter() {
+	try {
+		await navigator.clipboard.writeText(currentLetter);
+		$("actionStatus").textContent = "Carta copiada.";
+	} catch {
+		// Sem permissão ou fora de HTTPS: seleciona o texto para a pessoa copiar
+		window.getSelection().selectAllChildren($("responseText"));
+		$("actionStatus").textContent = "Não foi possível copiar sozinho. O texto está selecionado para você copiar.";
+	}
+}
+
+function downloadLetter() {
+	const blob = new Blob(["﻿", currentLetter], { type: "text/plain;charset=utf-8" });
+	const link = el("a");
+	link.href = URL.createObjectURL(blob);
+	link.download = "carta-de-apoio.txt";
+	document.body.append(link);
+	link.click();
+	link.remove();
+	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	$("actionStatus").textContent = "Download da carta iniciado.";
 }
 
 function handleReset() {
-	document.getElementById("resultGrid").classList.add("hidden");
-	document.getElementById("responseText").textContent = "";
-	document.getElementById("cursor").style.display = "none";
-	document.getElementById("respActions").classList.add("hidden");
-	const inp = document.getElementById("letterInput");
-	inp.value = "";
-	letterValue = "";
-	document.getElementById("charCount").textContent = "0/1000 caracteres";
-	document.getElementById("dots").innerHTML = "";
-	document.getElementById("sendBtn").disabled = true;
-	document.getElementById("sendBtn").innerHTML =
-		`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> ENVIAR CARTA`;
-	window.scrollTo({ top: 0, behavior: "smooth" });
+	currentLetter = "";
+	input.value = "";
+	consents.forEach((box) => (box.checked = false));
+	updateCounter();
+	clearFormError();
+	["resultGrid", "errorBox", "cvvBar"].forEach((id) => $(id).classList.add("hidden"));
+	document.body.classList.remove("has-cvv-bar");
+	["responseText", "status", "actionStatus"].forEach((id) => ($(id).textContent = ""));
+	$("recsGrid").replaceChildren();
+	input.focus({ preventScroll: true });
+	window.scrollTo({ top: 0 });
 }
 
-function sleep(ms) {
-	return new Promise((r) => setTimeout(r, ms));
-}
-
-// Init send button icon
-document.getElementById("sendBtn").innerHTML = `
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
-      ENVIAR CARTA
-    `;
+input.addEventListener("input", () => {
+	updateCounter();
+	clearFormError();
+});
+consents.forEach((box) => box.addEventListener("change", clearFormError));
+sendBtn.addEventListener("click", handleSend);
+$("copyBtn").addEventListener("click", copyLetter);
+$("downloadBtn").addEventListener("click", downloadLetter);
+$("resetBtn").addEventListener("click", handleReset);
+updateCounter();

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title><%= title %></title>
+		<link rel="stylesheet" href="/stylesheets/style.css" />
+		<link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml" />
+	</head>
+	<body>
+		<main class="main policy">
+			<p><a href="/">← Voltar para a carta</a></p>
+			<h1>Política de Privacidade</h1>
+			<p><span class="pending">Rascunho: os trechos marcados ainda precisam ser definidos antes de publicar.</span></p>
+
+			<h2>Quem é responsável pelos dados</h2>
+			<p>
+				O Saúde em Linhas é um projeto acadêmico (Projeto Integrador, Senac).
+				Controlador: <span class="pending">[A DEFINIR: nome da pessoa ou instituição]</span>.
+				Contato para assuntos de privacidade: <span class="pending">[A DEFINIR: e-mail]</span>.
+			</p>
+
+			<h2>O que tratamos</h2>
+			<ul>
+				<li>O texto da sua carta, <strong>por inteiro</strong> (até 2.000 caracteres). Ele pode conter informações sobre sua saúde, que a lei considera dados sensíveis.</li>
+				<li>Os primeiros 100 caracteres da resposta da inteligência artificial e o nível de urgência (1 a 3), ligados à carta.</li>
+				<li>O nome, a categoria e o nível de risco de emoções identificadas, guardados em uma lista separada, sem ligação com a carta.</li>
+				<li>Dados técnicos de conexão, como o endereço IP, que servidores e provedores recebem ao entregar a página.</li>
+			</ul>
+			<p>
+				Não pedimos nome, e-mail nem cadastro. Isso não garante anonimato: o que você escrever
+				pode identificar você ou outras pessoas. Evite nomes, empresa, cargo e datas.
+			</p>
+
+			<h2>Para que usamos e com qual base legal</h2>
+			<p>
+				Usamos a carta para gerar a resposta e as recomendações e para guardar o registro para
+				análise do projeto. A base legal é o seu consentimento específico e destacado
+				(LGPD, art. 11, I). Sem ele, a carta não é salva nem enviada.
+			</p>
+
+			<h2>Com quem compartilhamos e envio para fora do Brasil</h2>
+			<ul>
+				<li>Serviço de inteligência artificial, que recebe o texto da carta: <span class="pending">[A DEFINIR: empresa, país e se ela guarda o texto ou o usa para treinar modelos]</span>.</li>
+				<li>Banco de dados PostgreSQL hospedado na Neon: <span class="pending">[A DEFINIR: região]</span>.</li>
+				<li>Hospedagem da aplicação: <span class="pending">[A DEFINIR: empresa e país]</span>.</li>
+				<li>Google Fonts, que recebe dados de conexão (não o texto da carta) para carregar as fontes.</li>
+			</ul>
+			<p>
+				Esses serviços podem estar fora do Brasil. Por isso pedimos uma autorização separada
+				para o envio internacional (LGPD, art. 33, VIII).
+			</p>
+
+			<h2>Por quanto tempo guardamos</h2>
+			<p>
+				<span class="pending">[A DEFINIR: prazo de retenção]</span>. Hoje não há exclusão automática:
+				os registros ficam no banco até serem apagados manualmente. A carta é salva mesmo
+				quando a resposta da inteligência artificial falha.
+			</p>
+
+			<h2>Seus direitos</h2>
+			<p>
+				Pela LGPD (art. 18), você pode pedir confirmação do tratamento, acesso, correção,
+				anonimização, bloqueio ou eliminação, portabilidade, informações sobre compartilhamento
+				e revogar o consentimento, sem custo. Você também pode reclamar à
+				<a href="https://www.gov.br/anpd" target="_blank" rel="noopener noreferrer">ANPD</a>.
+			</p>
+			<p>
+				Como não há cadastro, para localizar sua carta precisaremos de informações como um
+				trecho do texto e a data aproximada do envio. Não guardamos a data junto da carta,
+				então pode não ser possível localizá-la.
+			</p>
+
+			<h2>Cookies e métricas</h2>
+			<p>
+				Não usamos Google Analytics nem cookies de rastreamento.
+				<span class="pending">[A DEFINIR: texto sobre métricas (Ricardo)]</span>
+			</p>
+
+			<h2>Em caso de crise</h2>
+			<p>
+				Este site não é atendimento de emergência e ninguém acompanha as cartas em tempo real.
+				Ligue <a href="tel:188">188 (CVV)</a>, gratuito, 24 horas. Em risco imediato, ligue
+				<a href="tel:192">192 (SAMU)</a>.
+			</p>
+		</main>
+	</body>
+</html>

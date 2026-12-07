@@ -10,6 +10,10 @@ router.get("/", function (req, res, next) {
 	});
 });
 
+router.get("/privacidade", function (req, res, next) {
+	res.render("privacidade", { title: "Privacidade — Saúde em Linhas" });
+});
+
 router.get("/api", function (req, res, next) {
 	res.send({
 		endpoint: "/api",

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title><%= title %></title>
-		<link rel="stylesheet" href="./stylesheets/style.css" />
+		<link rel="stylesheet" href="/stylesheets/style.css" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link
 			href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Lora:wght@400;600&family=Special+Elite&family=Courier+Prime&display=swap"
@@ -15,11 +15,11 @@
 			href="/favicon.svg"
 			type="image/x-icon"
 		/>
-		<script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.383.0/umd/lucide.min.js"></script>
 	</head>
 	<body>
+		<a class="skip-link" href="#letterInput">Pular para a carta</a>
 		<!-- Ambient orbs -->
-		<div class="orbs">
+		<div class="orbs" aria-hidden="true">
 			<div class="orb orb-amber"></div>
 			<div class="orb orb-blue"></div>
 			<div class="orb orb-lilac"></div>
@@ -29,7 +29,7 @@
 		<nav>
 			<div class="nav-brand">
 				<div class="nav-icon">
-					<svg
+					<svg aria-hidden="true" focusable="false"
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
@@ -47,7 +47,7 @@
 				</div>
 			</div>
 			<div class="nav-badge">
-				<svg
+				<svg aria-hidden="true" focusable="false"
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke="currentColor"
@@ -59,16 +59,16 @@
 					<path d="M17 11a4 4 0 0 0-8 0" />
 					<circle cx="12" cy="17" r="1" />
 				</svg>
-				<span>100% Anônimo &amp; Protegido</span>
+				<span>Sem nome nem cadastro</span>
 			</div>
 		</nav>
 
 		<!-- ── MAIN ── -->
-		<div class="main">
+		<main class="main">
 			<!-- ── HERO ── -->
 			<div class="hero">
 				<div class="hero-badge">
-					<svg
+					<svg aria-hidden="true" focusable="false"
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
@@ -80,7 +80,7 @@
 							d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"
 						/>
 					</svg>
-					<span>ESPAÇO SEGURO E CONFIDENCIAL</span>
+					<span>UM ESPAÇO PARA DESABAFAR</span>
 				</div>
 				<h1>
 					Como você está se sentindo<br />
@@ -99,7 +99,7 @@
 					<div class="letter-header">
 						<div class="letter-header-left">
 							<div class="letter-icon">
-								<svg
+								<svg aria-hidden="true" focusable="false"
 									viewBox="0 0 24 24"
 									fill="none"
 									stroke="currentColor"
@@ -112,15 +112,15 @@
 								</svg>
 							</div>
 							<div>
-								<p class="letter-label">Escreva sua carta</p>
-								<p class="letter-sublabel">
-									Seu relato é totalmente anônimo e confidencial
+								<h2 class="letter-label"><label for="letterInput">Escreva sua carta</label></h2>
+								<p class="letter-sublabel" id="letterHelp">
+									Não pedimos seu nome. Evite escrever nomes, empresa ou outros dados que identifiquem alguém.
 								</p>
 							</div>
 						</div>
 						<!-- Stamp -->
-						<div class="stamp">
-							<svg width="80" height="80" style="position: absolute; inset: 0">
+						<div class="stamp" aria-hidden="true">
+							<svg aria-hidden="true" focusable="false" width="80" height="80" style="position: absolute; inset: 0">
 								<circle
 									cx="40"
 									cy="40"
@@ -142,9 +142,9 @@
 								/>
 							</svg>
 							<div class="stamp-inner">
-								<span class="stamp-100">100%</span>
+								<span class="stamp-100">SEM</span>
 								<span class="stamp-shield">
-									<svg
+									<svg aria-hidden="true" focusable="false"
 										viewBox="0 0 24 24"
 										fill="none"
 										stroke="currentColor"
@@ -157,7 +157,7 @@
 										/>
 									</svg>
 								</span>
-								<span class="stamp-anon">ANÔNIMO</span>
+								<span class="stamp-anon">CADASTRO</span>
 							</div>
 						</div>
 					</div>
@@ -168,39 +168,61 @@
 						<textarea
 							id="letterInput"
 							rows="8"
-							maxlength="1000"
+							maxlength="2000"
+							aria-describedby="letterHelp charCount"
 							placeholder="Escreva aqui sua carta… Fale sobre o que está pesando, o que sentiu hoje, como está se sentindo."
-							oninput="handleInput(this)"
 						></textarea>
 					</div>
+
+					<!-- Consentimento (LGPD) -->
+					<fieldset class="consent" id="consentBlock">
+						<legend>Antes de enviar</legend>
+						<p>
+							Sua carta pode revelar informações sobre sua saúde. Ela é
+							<strong>guardada por inteiro</strong> no nosso banco de dados e enviada a um
+							serviço de inteligência artificial para gerar a resposta.
+							<a href="/privacidade" target="_blank" rel="noopener">Ler a Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a>.
+						</p>
+						<label class="consent-item">
+							<input type="checkbox" id="consentData" />
+							<span>Autorizo o armazenamento e a análise da minha carta, inclusive de informações sobre minha saúde, para receber a resposta.</span>
+						</label>
+						<label class="consent-item">
+							<input type="checkbox" id="consentTransfer" />
+							<span>Autorizo o envio da minha carta a serviços que podem estar <strong>fora do Brasil</strong>.</span>
+						</label>
+					</fieldset>
+
+					<p class="form-error hidden" id="formError" role="alert"></p>
 
 					<!-- Bottom bar -->
 					<div class="letter-bottom">
 						<div class="letter-counter">
-							<span class="counter-text" id="charCount">0/1000 caracteres</span>
-							<div class="counter-dots" id="dots"></div>
+							<span class="counter-text" id="charCount">0/2000 caracteres</span>
+							<div class="counter-dots" id="dots" aria-hidden="true"></div>
 						</div>
-						<button
-							class="btn-send"
-							id="sendBtn"
-							onclick="handleSend()"
-							disabled
-						>
-							<svg
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							>
-								<path d="m22 2-7 20-4-9-9-4Z" />
-								<path d="M22 2 11 13" />
-							</svg>
-							ENVIAR CARTA
-						</button>
+						<div class="letter-actions">
+							<!-- Espaço reservado para o botão de microfone (card do Pablo) -->
+							<div class="mic-slot" id="micSlot"></div>
+							<button type="button" class="btn-send" id="sendBtn">
+								<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+									<path d="m22 2-7 20-4-9-9-4Z" />
+									<path d="M22 2 11 13" />
+								</svg>
+								<span id="sendLabel">ENVIAR CARTA</span>
+							</button>
+						</div>
 					</div>
 				</div>
+			</div>
+
+			<p class="sr-only" id="status" role="status"></p>
+
+			<!-- ── ERRO REAL ── -->
+			<div class="error-box hidden" id="errorBox" role="alert" tabindex="-1">
+				<h2>Não foi possível gerar sua resposta</h2>
+				<p id="errorMessage"></p>
+				<p>Se você precisa conversar agora, ligue <a href="tel:188">188 (CVV)</a>, gratuito, 24 horas.</p>
 			</div>
 
 			<!-- ── AI RESPONSE (hidden until result) ── -->
@@ -211,7 +233,7 @@
 					<div class="response-card-body">
 						<div class="resp-header">
 							<div class="resp-icon resp-icon-amber">
-								<svg
+								<svg aria-hidden="true" focusable="false"
 									viewBox="0 0 24 24"
 									fill="none"
 									stroke="currentColor"
@@ -224,12 +246,12 @@
 								</svg>
 							</div>
 							<div>
-								<p class="resp-label">Sua carta foi recebida</p>
-								<p class="resp-sub">Resposta personalizada para você</p>
+								<h2 class="resp-label" id="respTitle" tabindex="-1">Sua resposta chegou</h2>
+								<p class="resp-sub">Gerada por inteligência artificial. Não é atendimento profissional.</p>
 							</div>
 						</div>
 						<div class="emotion-chip" id="emotionChip">
-							<svg
+							<svg aria-hidden="true" focusable="false"
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
@@ -244,14 +266,13 @@
 							<span id="emotionLabel">—</span>
 						</div>
 						<hr class="divider" />
-						<pre class="response-text" id="responseText"></pre>
-						<span class="cursor" id="cursor">▌</span>
-						<div class="resp-actions hidden" id="respActions">
-							<button class="btn-reset" onclick="handleReset()">
-								NOVA CARTA
-							</button>
-							<span style="font-size: 1.3rem">💛</span>
+						<div class="response-text" id="responseText"></div>
+						<div class="resp-actions" id="respActions">
+							<button type="button" class="btn-reset" id="copyBtn">COPIAR CARTA</button>
+							<button type="button" class="btn-reset" id="downloadBtn">BAIXAR CARTA</button>
+							<button type="button" class="btn-reset" id="resetBtn">NOVA CARTA</button>
 						</div>
+						<p class="action-status" id="actionStatus" role="status"></p>
 					</div>
 				</div>
 
@@ -261,7 +282,7 @@
 					<div class="recs-body">
 						<div class="resp-header">
 							<div class="resp-icon resp-icon-blue">
-								<svg
+								<svg aria-hidden="true" focusable="false"
 									viewBox="0 0 24 24"
 									fill="none"
 									stroke="currentColor"
@@ -275,12 +296,12 @@
 								</svg>
 							</div>
 							<div>
-								<p class="resp-label">Recomendações para você</p>
-								<p class="resp-sub">Selecionadas com base na sua carta</p>
+								<h2 class="resp-label">Recomendações para você</h2>
+								<p class="resp-sub">Sugeridas pela IA. Confira antes de confiar.</p>
 							</div>
 						</div>
 						<hr class="divider" />
-						<div class="recs-grid" id="recsGrid"></div>
+						<ul class="recs-grid" id="recsGrid"></ul>
 					</div>
 				</div>
 			</div>
@@ -291,7 +312,7 @@
 				<div class="timeline-body">
 					<div class="timeline-header">
 						<div class="timeline-title">
-							<svg
+							<svg aria-hidden="true" focusable="false"
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
@@ -304,10 +325,10 @@
 								/>
 								<circle cx="12" cy="12" r="3" />
 							</svg>
-							<span>Como analisamos sua carta</span>
+							<h2>Como analisamos sua carta</h2>
 						</div>
 						<div class="timeline-badge">
-							<svg
+							<svg aria-hidden="true" focusable="false"
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
@@ -319,17 +340,17 @@
 									d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
 								/>
 							</svg>
-							<span>Dados 100% protegidos</span>
+							<a href="/privacidade">Como tratamos seus dados</a>
 						</div>
 					</div>
-					<div class="steps-row" id="stepsRow"></div>
+					<ol class="steps-row" id="stepsRow"></ol>
 				</div>
 			</div>
 
 			<!-- ── FOOTER ── -->
-			<div class="footer">
-				<div class="footer-pill" onclick="window.open('https://www.cvv.org.br', '_blank')">
-					<svg
+			<footer class="footer">
+				<a class="footer-pill" href="tel:188">
+					<svg aria-hidden="true" focusable="false"
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
@@ -345,9 +366,22 @@
 						>Em crise? Ligue <strong>188 (CVV)</strong> — gratuito 24
 						horas</span
 					>
-				</div>
+				</a>
+				<p class="footer-links">
+					<a href="https://www.cvv.org.br/" target="_blank" rel="noopener noreferrer">Site e chat do CVV<span class="sr-only"> (abre em nova aba)</span></a>
+					<a href="/privacidade">Política de Privacidade</a>
+				</p>
+			</footer>
+		</main>
+
+		<!-- ── FAIXA FIXA CVV (urgência 2 e 3) ── -->
+		<aside class="cvv-bar hidden" id="cvvBar" aria-label="Apoio imediato">
+			<p><strong>Você não precisa passar por isso sozinho.</strong> O CVV atende de graça, 24 horas.</p>
+			<div>
+				<a href="tel:188">Ligar 188</a>
+				<a href="https://www.cvv.org.br/chat/" target="_blank" rel="noopener noreferrer">Chat do CVV<span class="sr-only"> (abre em nova aba)</span></a>
 			</div>
-		</div>
-		<script src="./javascripts/main.js"></script>
+		</aside>
+		<script src="/javascripts/main.js"></script>
 	</body>
 </html>
