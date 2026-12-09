@@ -1,0 +1,104 @@
+// controllers/controller.audio.js
+// POST /transcrever: recebe um áudio gravado no navegador e devolve { texto }.
+// O áudio fica só em memória (multer memoryStorage) e é descartado ao fim da requisição:
+// nada vai para o disco nem para o banco. O texto volta para a caixa do relato,
+// a pessoa revisa e envia pelo fluxo normal do POST /relato.
+//
+// Nunca registrar em log o conteúdo do áudio nem da transcrição: só metadados.
+
+const multer = require('multer');
+const { transcrever } = require('../services/service.transcricao');
+const { VERSAO_POLITICA } = require('../services/service.policy');
+
+const TAMANHO_MAXIMO = 10 * 1024 * 1024; // 10 MB
+const MAX_CARACTERES = 2000;             // mesmo limite do relato
+const TIPOS_ACEITOS = ['audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/ogg'];
+
+const MENSAGENS = {
+  semArquivo: 'Envie um arquivo de áudio.',
+  grande: 'O áudio é muito grande (máximo de 10 MB). Grave um trecho menor.',
+  tipo: 'Formato de áudio não aceito. Use webm, mp4, mp3, wav ou ogg.',
+  invalido: 'Requisição inválida.',
+  consentimento: 'É preciso aceitar os termos de consentimento antes de enviar.',
+  politica: 'A Política de Privacidade mudou. Recarregue a página e aceite novamente.',
+  vazio: 'Não consegui entender o áudio. Tente gravar de novo, falando perto do microfone.',
+  provedor: 'Não foi possível transcrever o áudio agora. Tente de novo em alguns minutos ou escreva sua carta.',
+};
+
+// "audio/webm;codecs=opus" → "audio/webm"
+const tipoBase = mime => String(mime || '').split(';')[0].trim().toLowerCase();
+
+class ErroTipo extends Error {
+  constructor() {
+    super('tipo de áudio não aceito');
+    this.code = 'TIPO_NAO_ACEITO';
+  }
+}
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: TAMANHO_MAXIMO,
+    files: 1,
+    fields: 5,
+    fieldSize: 100,
+    parts: 6,
+  },
+  fileFilter(req, file, cb) {
+    if (file.fieldname !== 'audio') return cb(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
+    if (!TIPOS_ACEITOS.includes(tipoBase(file.mimetype))) return cb(new ErroTipo());
+    cb(null, true);
+  },
+}).single('audio');
+
+// Roda o multer e traduz os erros dele para respostas com mensagem clara
+function receberAudio(req, res, next) {
+  upload(req, res, err => {
+    if (!err) return next();
+    if (err instanceof ErroTipo) return res.status(415).json({ erro: MENSAGENS.tipo });
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ erro: MENSAGENS.grande });
+    if (err instanceof multer.MulterError) return res.status(400).json({ erro: MENSAGENS.invalido });
+    // corpo multipart malformado e afins
+    console.error('[AUDIO] falha ao receber o áudio:', err.name || '-');
+    return res.status(400).json({ erro: MENSAGENS.invalido });
+  });
+}
+
+async function transcreverAudio(req, res) {
+  const { consentimento, consentimento_internacional, versao_politica } = req.body || {};
+
+  // LGPD: mesmos aceites do POST /relato (no multipart chegam como texto "true")
+  if (consentimento !== 'true' || consentimento_internacional !== 'true')
+    return res.status(400).json({ erro: MENSAGENS.consentimento });
+
+  if (versao_politica !== VERSAO_POLITICA)
+    return res.status(400).json({ erro: MENSAGENS.politica });
+
+  if (!req.file || !req.file.buffer || req.file.buffer.length === 0)
+    return res.status(400).json({ erro: MENSAGENS.semArquivo });
+
+  let texto;
+  try {
+    texto = await transcrever(req.file.buffer, req.file.originalname, req.file.mimetype);
+  } catch (err) {
+    // Só o status e o tipo do erro: a mensagem pode carregar detalhes do provedor
+    console.error('[AUDIO] transcrição falhou:', err.status || '-', err.name || '-');
+    if (err.status === 400) return res.status(415).json({ erro: MENSAGENS.tipo });
+    return res.status(502).json({ erro: MENSAGENS.provedor });
+  } finally {
+    // solta a referência ao áudio o quanto antes
+    req.file.buffer = null;
+  }
+
+  if (!texto) return res.status(422).json({ erro: MENSAGENS.vazio });
+
+  return res.json({ texto: texto.slice(0, MAX_CARACTERES) });
+}
+
+module.exports = {
+  receberAudio,
+  transcreverAudio,
+  TAMANHO_MAXIMO,
+  TIPOS_ACEITOS,
+  MENSAGENS,
+};

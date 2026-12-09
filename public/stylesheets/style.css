@@ -1264,3 +1264,122 @@ h2.resp-label,
  margin-top: 8px;
  font-size: 0.85rem;
 }
+
+/* ── Gravação por voz (audio.js) ── */
+.mic-slot {
+ display: flex;
+ align-items: center;
+}
+.mic-slot.hidden {
+ display: none;
+}
+.mic-slot[inert] {
+ opacity: 0.5;
+}
+.mic-btn {
+ width: 44px;
+ height: 44px;
+ border-radius: 50%;
+ border: 2px solid #3f6fa3;
+ background: #ffffff;
+ color: #2f5a89;
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ cursor: pointer;
+ transition: background 0.2s, transform 0.1s;
+}
+.mic-btn:hover {
+ background: #e3ecf6;
+}
+.mic-btn:active {
+ transform: scale(0.95);
+}
+.mic-btn svg {
+ width: 20px;
+ height: 20px;
+}
+.mic-btn:focus-visible,
+.mic-chip:focus-visible {
+ outline: 3px solid #2f5a89;
+ outline-offset: 2px;
+}
+.mic-stop {
+ border-color: #b3261e;
+ color: #b3261e;
+}
+.mic-stop svg {
+ width: 16px;
+ height: 16px;
+}
+.mic-recording,
+.mic-review {
+ display: flex;
+ align-items: center;
+ gap: 8px;
+ flex-wrap: wrap;
+}
+.mic-recording.hidden,
+.mic-review.hidden {
+ display: none;
+}
+.mic-dot {
+ width: 10px;
+ height: 10px;
+ border-radius: 50%;
+ background: #b3261e;
+ animation: mic-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mic-pulse {
+ 50% {
+ opacity: 0.3;
+ }
+}
+@media (prefers-reduced-motion: reduce) {
+ .mic-dot {
+ animation: none;
+ }
+}
+.mic-timer {
+ font-family: "Courier Prime", monospace;
+ font-size: 0.9rem;
+ color: #16233d;
+ font-variant-numeric: tabular-nums;
+}
+.mic-chip {
+ min-height: 44px;
+ padding: 0 14px;
+ border-radius: 10px;
+ border: 2px solid #3f6fa3;
+ background: #ffffff;
+ color: #2f5a89;
+ font-family: "Nunito", sans-serif;
+ font-size: 0.8rem;
+ font-weight: 700;
+ letter-spacing: 0.05em;
+ cursor: pointer;
+}
+.mic-chip:hover {
+ background: #e3ecf6;
+}
+.mic-chip-main {
+ background: #2f5a89;
+ color: #ffffff;
+}
+.mic-chip-main:hover {
+ background: #3f6fa3;
+}
+.mic-chip[aria-disabled="true"] {
+ cursor: wait;
+ opacity: 0.7;
+}
+.mic-note,
+.mic-message {
+ margin-top: 10px;
+ font-size: 0.82rem;
+ color: #4f5f74;
+}
+.mic-message-error {
+ color: #b3261e;
+ font-weight: 600;
+}

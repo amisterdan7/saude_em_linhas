@@ -8,8 +8,9 @@ const path     = require('path');
 require('./services/service.db');
 
 const { enviarRelato } = require('./controllers/controller.report');
+const { receberAudio, transcreverAudio } = require('./controllers/controller.audio');
 const { naoEncontrado, tratarErro, capturarErros } = require('./middleware/middleware.erros');
-const { limitadorRelato, configurarProxy } = require('./middleware/middleware.limites');
+const { limitadorRelato, limitadorTranscricao, configurarProxy } = require('./middleware/middleware.limites');
 const { cabecalhosSeguranca } = require('./middleware/middleware.seguranca');
 
 const app = express();
@@ -31,6 +32,9 @@ app.use('/', indexRouter);
 
 // Único endpoint de escrita — anônimo por design
 app.post('/relato', limitadorRelato, capturarErros(enviarRelato));
+
+// Áudio → texto (o áudio fica só em memória; o texto volta para a caixa do relato)
+app.post('/transcrever', limitadorTranscricao, receberAudio, capturarErros(transcreverAudio));
 
 // ── 404 e handler de erros ──────────────────────────────────────────────────
 app.use(naoEncontrado);

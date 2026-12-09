@@ -210,8 +210,30 @@
 							<div class="counter-dots" id="dots" aria-hidden="true"></div>
 						</div>
 						<div class="letter-actions">
-							<!-- Espaço reservado para o botão de microfone (card do Pablo) -->
-							<div class="mic-slot" id="micSlot"></div>
+							<!-- Gravação por voz (public/javascripts/audio.js). Some sozinho se o navegador não suportar. -->
+							<div class="mic-slot hidden" id="micSlot">
+								<button type="button" class="mic-btn" id="micStart" aria-label="Gravar áudio em vez de escrever" title="Gravar áudio">
+									<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+										<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+										<path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+										<line x1="12" x2="12" y1="19" y2="22" />
+									</svg>
+								</button>
+								<div class="mic-recording hidden" id="micRecording">
+									<span class="mic-dot" aria-hidden="true"></span>
+									<span class="mic-timer" id="micTimer" aria-hidden="true">00:00 / 03:00</span>
+									<button type="button" class="mic-btn mic-stop" id="micStop" aria-label="Parar gravação">
+										<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor"><rect width="12" height="12" x="6" y="6" rx="2" /></svg>
+									</button>
+								</div>
+								<div class="mic-review hidden" id="micReview">
+									<button type="button" class="mic-chip" id="micPlay" aria-label="Ouvir gravação">OUVIR</button>
+									<button type="button" class="mic-chip" id="micRedo" aria-label="Apagar e gravar de novo">REGRAVAR</button>
+									<button type="button" class="mic-chip mic-chip-main" id="micSend" aria-label="Transformar gravação em texto">
+										<span id="micSendLabel">TRANSCREVER</span>
+									</button>
+								</div>
+							</div>
 							<button type="button" class="btn-send" id="sendBtn" aria-describedby="sendHint" disabled>
 								<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 									<path d="m22 2-7 20-4-9-9-4Z" />
@@ -221,6 +243,9 @@
 							</button>
 						</div>
 					</div>
+					<p class="mic-note hidden" id="micNote">Seu áudio é transformado em texto e descartado. Ele não é salvo.</p>
+					<p class="mic-message hidden" id="micMessage"></p>
+					<p class="sr-only" id="micStatus" role="status"></p>
 				</div>
 			</div>
 
@@ -401,5 +426,6 @@
 		</main>
 
 		<script src="/javascripts/main.js"></script>
+		<script src="/javascripts/audio.js"></script>
 	</body>
 </html>

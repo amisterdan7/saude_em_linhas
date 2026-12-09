@@ -41,6 +41,12 @@ function criarLimitador({ janelaMs, max, mensagem } = {}) {
 
 const limitadorRelato = criarLimitador();
 
+// Transcrição custa mais (áudio + IA): 3 por minuto por IP, com contagem própria
+const limitadorTranscricao = criarLimitador({
+  max: process.env.RATE_LIMIT_TRANSCREVER_MAX || 3,
+  mensagem: 'Muitas gravações em pouco tempo. Aguarde um minuto e tente de novo.',
+});
+
 function configurarProxy(app) {
   const valor = process.env.TRUST_PROXY;
   if (valor === undefined || String(valor).trim() === '') return;
@@ -53,4 +59,4 @@ function configurarProxy(app) {
   console.warn('TRUST_PROXY inválido (use um número de proxies)');
 }
 
-module.exports = { criarLimitador, limitadorRelato, configurarProxy };
+module.exports = { criarLimitador, limitadorRelato, limitadorTranscricao, configurarProxy };
