@@ -318,6 +318,30 @@ O middleware `cabecalhosSeguranca()` (`middleware/middleware.seguranca.js`) é r
 
 ---
 
+## Métricas de uso
+
+As métricas mostram, por dia, acessos à página inicial, visitantes únicos aproximados, relatos enviados, uso do áudio, falhas da IA, níveis de urgência e categorias de emoção. Os relatórios ocultam contagens de urgência e emoção menores que 5; use `--exato` para exibir os valores reais.
+
+O sistema de métricas não cria cookies nem identificadores persistentes. Não armazena user-agent (consultado apenas para excluir robôs), texto do relato, query string ou horário exato. O IP é usado temporariamente em memória para gerar um HMAC com um sal aleatório do dia; o IP não é armazenado. Os hashes e sais dos dias anteriores são apagados quando um sal de um novo dia é carregado. Pessoas que compartilham o mesmo IP no mesmo dia contam como um único visitante aproximado. O limitador de requisições também usa o IP em memória.
+
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `METRICAS_FUSO` | `America/Sao_Paulo` | Fuso usado para definir o dia das contagens. |
+| `METRICAS_VISITANTES_UNICOS` | habilitado | Defina `false` para desativar a geração e contagem de visitantes únicos. |
+
+As tabelas precisam ser criadas antes de publicar a aplicação. Execute `npm run db:migrate` no banco de **staging** e no de **produção** antes do deploy. Atrás de um proxy, configure `TRUST_PROXY` com o número de proxies confiáveis; sem isso, a aplicação pode enxergar o endereço do proxy como IP de todos os visitantes.
+
+Para consultar os últimos 30 dias:
+
+```bash
+npm run metricas
+npm run metricas -- --dias 7
+npm run metricas -- --dias 30 --csv
+npm run metricas -- --dias 30 --exato
+```
+
+O comando é somente leitura e encerra a conexão com o banco ao terminar.
+
 ## Aviso
 
 O Saúde em Linhas é um projeto acadêmico de apoio emocional e **não substitui atendimento psicológico ou médico**. Em caso de crise, procure ajuda: **CVV — ligue 188** (24h, gratuito) ou acesse [cvv.org.br](https://cvv.org.br).
