@@ -11,6 +11,7 @@ const { enviarRelato } = require('./controllers/controller.report');
 const { naoEncontrado, tratarErro, capturarErros } = require('./middleware/middleware.erros');
 const { limitadorRelato, configurarProxy } = require('./middleware/middleware.limites');
 const { cabecalhosSeguranca } = require('./middleware/middleware.seguranca');
+const middlewareMetricas = require('./middleware/middleware.metricas');
 
 const app = express();
 configurarProxy(app);
@@ -24,6 +25,7 @@ app.set('views', path.join(__dirname, 'views'));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.use(middlewareMetricas);
 
 // ── Rotas ──────────────────────────────────────────────────────────────────
 const indexRouter = require('./routes/index');
