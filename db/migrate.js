@@ -21,6 +21,24 @@ CREATE TABLE IF NOT EXISTS EMOCAO (
   CATEGORIA   VARCHAR(20),
   NIVEL_RISCO VARCHAR(10)
 );
+
+CREATE TABLE IF NOT EXISTS metricas_diarias (
+  dia DATE NOT NULL,
+  evento VARCHAR(40) NOT NULL,
+  total INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dia, evento)
+);
+
+CREATE TABLE IF NOT EXISTS visitantes_dia (
+  dia DATE NOT NULL,
+  hash CHAR(64) NOT NULL,
+  PRIMARY KEY (dia, hash)
+);
+
+CREATE TABLE IF NOT EXISTS metricas_sal (
+  dia DATE PRIMARY KEY,
+  sal CHAR(64) NOT NULL
+);
 `;
 
 pool.query(schema)
