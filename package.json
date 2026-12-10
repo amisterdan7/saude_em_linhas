@@ -8,7 +8,8 @@
     "test": "jest",
     "pull": "git pull origin main && npm install",
     "db:migrate": "node db/migrate.js",
-    "ingerir": "node scripts/ingerir.js"
+    "ingerir": "node scripts/ingerir.js",
+    "limpar-relatos": "node scripts/limpar-relatos.js"
   },
   "dependencies": {
     "@neon/config": "^1.9.1",
