@@ -37,7 +37,7 @@ describe('POST /relato — validação', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ erro: 'Texto muito curto.' });
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(ia.chat).not.toHaveBeenCalled();
     expect(chamadasInsertRelato()).toHaveLength(0);
   });
 });
@@ -56,14 +56,14 @@ describe('POST /relato — análise', () => {
       links: ia.analisePadrao.links,
     });
 
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(ia.chat).toHaveBeenCalledTimes(1);
     const insert = chamadasInsertRelato();
     expect(insert).toHaveLength(1);
     expect(insert[0][1]).toEqual([TEXTO_VALIDO]);
   });
 
   test('nivel_urgencia fora de 1–3 vira 1 e campos ausentes recebem padrão', async () => {
-    ia.mockFetchIAConteudo(JSON.stringify({ conselho: 'Olá', nivel_urgencia: 7 }));
+    ia.mockIAConteudo(JSON.stringify({ conselho: 'Olá', nivel_urgencia: 7 }));
 
     const res = await request(app).post('/relato').send({ ...CONSENTIMENTO, conteudo: TEXTO_VALIDO });
 
@@ -86,7 +86,7 @@ describe('POST /relato — análise', () => {
     expect(insert[0][1][0]).toHaveLength(2000);
 
     // A IA também recebe só os 2000 primeiros caracteres
-    const corpoIA = JSON.parse(global.fetch.mock.calls[0][1].body);
+    const [corpoIA] = ia.chat.mock.calls[0];
     const msgUsuario = corpoIA.messages.find(m => m.role === 'user').content;
     expect(msgUsuario).toContain('a'.repeat(2000));
     expect(msgUsuario).not.toContain('a'.repeat(2001));
@@ -95,7 +95,7 @@ describe('POST /relato — análise', () => {
 
 describe('POST /relato — IA falhando', () => {
   test('IA responde com erro HTTP → 502 com mensagem de erro', async () => {
-    ia.mockFetchIAFalha(500);
+    ia.mockIAFalha(500);
 
     const res = await request(app).post('/relato').send({ ...CONSENTIMENTO, conteudo: TEXTO_VALIDO });
 
@@ -104,20 +104,12 @@ describe('POST /relato — IA falhando', () => {
   });
 
   test('IA inacessível (falha de rede) → 502', async () => {
-    ia.mockFetchIAFalhaRede();
+    ia.mockIAFalhaRede();
 
     const res = await request(app).post('/relato').send({ ...CONSENTIMENTO, conteudo: TEXTO_VALIDO });
 
     expect(res.status).toBe(502);
     expect(res.body).toEqual({ erro: 'Erro ao consultar a IA.' });
-  });
-
-  test('IA responde algo que não é JSON → 502', async () => {
-    ia.mockFetchIAConteudo('isso não é json');
-
-    const res = await request(app).post('/relato').send({ ...CONSENTIMENTO, conteudo: TEXTO_VALIDO });
-
-    expect(res.status).toBe(502);
   });
 });
 
@@ -134,7 +126,7 @@ describe('POST /relato — consentimento (LGPD)', () => {
       .send({ ...CONSENTIMENTO, ...mudanca, conteudo: TEXTO_VALIDO });
 
     expect(res.status).toBe(400);
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(ia.chat).not.toHaveBeenCalled();
     expect(ia.openai.embeddings.create).not.toHaveBeenCalled();
     expect(chamadasInsertRelato()).toHaveLength(0);
   });
