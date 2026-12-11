@@ -322,7 +322,7 @@ O middleware `cabecalhosSeguranca()` (`middleware/middleware.seguranca.js`) é r
 
 As métricas mostram, por dia, acessos à página inicial, visitantes únicos aproximados, relatos enviados, uso do áudio, falhas da IA, níveis de urgência e categorias de emoção. Os relatórios ocultam contagens de urgência e emoção menores que 5; use `--exato` para exibir os valores reais.
 
-O sistema de métricas não cria cookies nem identificadores persistentes. Não armazena user-agent (consultado apenas para excluir robôs), texto do relato, query string ou horário exato. O IP é usado temporariamente em memória para gerar um HMAC com um sal aleatório do dia; o IP não é armazenado. Os hashes e sais dos dias anteriores são apagados quando um sal de um novo dia é carregado. Pessoas que compartilham o mesmo IP no mesmo dia contam como um único visitante aproximado. O limitador de requisições também usa o IP em memória.
+O sistema de métricas não cria cookies nem identificadores persistentes. Não armazena o IP puro, o texto do relato, query string ou horário exato. Para estimar visitantes únicos, calcula um HMAC-SHA256 do IP usando um sal aleatório diário. O hash e a data ficam em `visitantes_dia`; o sal fica em `metricas_sal` para que instâncias diferentes usem a mesma chave durante o dia. Ao detectar um novo dia, a aplicação apaga os sais e hashes de dias anteriores, mantendo as contagens agregadas em `metricas_diarias`. O user-agent é usado somente para filtrar robôs e nunca é passado ao serviço de métricas. Pessoas que compartilham o mesmo IP no mesmo dia podem ser contadas como um único visitante; mudanças de IP também podem fazer a mesma pessoa contar mais de uma vez. O limitador de requisições usa o IP em memória.
 
 | Variável | Padrão | O que faz |
 |---|---|---|

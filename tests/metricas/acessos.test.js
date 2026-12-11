@@ -8,8 +8,9 @@ const request = require('supertest');
 const pool = require('../mocks/db');
 
 const DIA = '2026-12-10';
-const SAL = 'f'.repeat(64);
 const totais = new Map();
+const visitantes = new Set();
+const sais = new Map();
 const variaveisOriginais = {
   TRUST_PROXY: process.env.TRUST_PROXY,
   METRICAS_VISITANTES_UNICOS: process.env.METRICAS_VISITANTES_UNICOS,
@@ -37,7 +38,7 @@ function chamadasDoBancoComoTexto() {
 
 function hashesVisitantes() {
   return pool.query.mock.calls
-    .filter(([sql]) => String(sql).includes('WITH hoje AS'))
+    .filter(([sql]) => String(sql).includes('INSERT INTO visitantes_dia'))
     .map(([, parametros]) => parametros[1]);
 }
 
@@ -45,18 +46,40 @@ beforeEach(() => {
   process.env.METRICAS_VISITANTES_UNICOS = 'true';
   pool.resetarDbMock();
   totais.clear();
+  visitantes.clear();
+  sais.clear();
   pool.query.mockImplementation(async (sql, parametros = []) => {
     const textoSql = String(sql);
     if (/SELECT \(NOW\(\) AT TIME ZONE \$1\)::date AS dia/i.test(textoSql)) {
       return { rows: [{ dia: DIA }], rowCount: 1 };
     }
-    if (/SELECT sal FROM metricas_sal/i.test(textoSql)) {
-      return { rows: [{ sal: SAL }], rowCount: 1 };
+    if (/DELETE FROM metricas_sal/i.test(textoSql)) {
+      for (const dia of sais.keys()) {
+        if (dia < parametros[0]) sais.delete(dia);
+      }
+      return { rows: [], rowCount: 0 };
     }
-    if (textoSql.includes('WITH hoje AS')) {
+    if (/DELETE FROM visitantes_dia/i.test(textoSql)) {
+      for (const chave of visitantes) {
+        if (chave.slice(0, 10) < parametros[0]) visitantes.delete(chave);
+      }
+      return { rows: [], rowCount: 0 };
+    }
+    if (/INSERT INTO metricas_sal/i.test(textoSql)) {
+      if (!sais.has(parametros[0])) sais.set(parametros[0], parametros[1]);
       return { rows: [], rowCount: 1 };
     }
-    if (/INSERT INTO metricas_diarias/i.test(textoSql) && !textoSql.includes('WITH hoje AS')) {
+    if (/SELECT RTRIM\(sal\) AS sal FROM metricas_sal/i.test(textoSql)) {
+      const sal = sais.get(parametros[0]);
+      return { rows: sal ? [{ sal }] : [], rowCount: sal ? 1 : 0 };
+    }
+    if (/WITH inserido AS/i.test(textoSql)) {
+      const chave = `${parametros[0]}:${parametros[1]}`;
+      if (!visitantes.has(chave)) incrementar('visitante_unico');
+      visitantes.add(chave);
+      return { rows: [], rowCount: 1 };
+    }
+    if (/INSERT INTO metricas_diarias/i.test(textoSql)) {
       incrementar(parametros[1]);
       return { rows: [], rowCount: 1 };
     }
@@ -94,13 +117,16 @@ describe('middleware de métricas de acesso', () => {
     }
 
     expect(totais.get('acesso')).toBe(2);
+    expect(totais.get('visitante_unico')).toBe(1);
     expect(metricas.registrarVisitante).toHaveBeenCalledTimes(2);
-    expect(metricas.registrarVisitante).toHaveBeenNthCalledWith(1, expect.any(String));
+    expect(metricas.registrarVisitante.mock.calls.every(argumentos =>
+      argumentos.length === 1 && argumentos[0] === ip
+    )).toBe(true);
     expect(console.error).not.toHaveBeenCalled();
     const hashes = hashesVisitantes();
     expect(hashes).toHaveLength(2);
     expect(new Set(hashes).size).toBe(1);
-    expect(pool.query.mock.calls.find(([sql]) => String(sql).includes('WITH hoje AS'))[0])
+    expect(pool.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO visitantes_dia'))[0])
       .toMatch(/ON CONFLICT \(dia, hash\) DO NOTHING\s+RETURNING dia/i);
     expect(chamadasDoBancoComoTexto()).not.toContain(ip);
     expect(chamadasDoBancoComoTexto()).not.toContain(userAgent);
@@ -116,6 +142,9 @@ describe('middleware de métricas de acesso', () => {
 
     expect(totais.get('acesso')).toBe(2);
     expect(metricas.registrarVisitante).toHaveBeenCalledTimes(2);
+    expect(metricas.registrarVisitante.mock.calls.every(argumentos =>
+      argumentos.length === 1
+    )).toBe(true);
     expect(console.error).not.toHaveBeenCalled();
     const hashes = hashesVisitantes();
     expect(hashes).toHaveLength(2);

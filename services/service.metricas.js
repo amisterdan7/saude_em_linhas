@@ -30,8 +30,7 @@ const EVENTOS_VALIDOS = Object.freeze([
 const FUSO = process.env.METRICAS_FUSO || 'America/Sao_Paulo';
 const MENSAGEM_FALHA = '[METRICAS] falha ao registrar';
 let falhaAvisada = false;
-let diaEmCache = null;
-let salEmCache = null;
+let estadoSal = null;
 
 function avisarFalha() {
   if (falhaAvisada) return;
@@ -69,11 +68,13 @@ async function registrarEvento(evento) {
 
 function hashVisitante(ip, sal) {
   try {
-    if (typeof ip !== 'string' || typeof sal !== 'string') {
+    if (typeof ip !== 'string' || !ip || typeof sal !== 'string') {
       avisarFalha();
       return null;
     }
-    return crypto.createHmac('sha256', sal).update(ip).digest('hex');
+    return crypto.createHmac('sha256', sal)
+      .update(ip)
+      .digest('hex');
   } catch {
     avisarFalha();
     return null;
@@ -88,29 +89,40 @@ async function carregarSalDoDia() {
   const dia = resultadoDia.rows?.[0]?.dia;
   if (typeof dia !== 'string' || !dia) throw new Error('dia indisponível');
 
-  if (dia === diaEmCache && salEmCache) return { dia, sal: salEmCache };
+  if (estadoSal?.dia === dia) {
+    return estadoSal.promessa || estadoSal;
+  }
 
-  const salAleatorio = crypto.randomBytes(32).toString('hex');
-  await pool.query(
-    `INSERT INTO metricas_sal (dia, sal)
-     VALUES ($1, $2)
-     ON CONFLICT (dia) DO NOTHING`,
-    [dia, salAleatorio]
-  );
+  const novoEstado = { dia, promessa: null };
+  novoEstado.promessa = (async () => {
+    await pool.query('DELETE FROM metricas_sal WHERE dia < $1', [dia]);
+    await pool.query('DELETE FROM visitantes_dia WHERE dia < $1', [dia]);
 
-  const resultadoSal = await pool.query(
-    'SELECT sal FROM metricas_sal WHERE dia = $1',
-    [dia]
-  );
-  const sal = resultadoSal.rows?.[0]?.sal;
-  if (typeof sal !== 'string' || !sal) throw new Error('sal indisponível');
+    const salGerado = crypto.randomBytes(32).toString('hex');
+    await pool.query(
+      `INSERT INTO metricas_sal (dia, sal)
+       VALUES ($1, $2)
+       ON CONFLICT (dia) DO NOTHING`,
+      [dia, salGerado]
+    );
+    const resultadoSal = await pool.query(
+      'SELECT RTRIM(sal) AS sal FROM metricas_sal WHERE dia = $1',
+      [dia]
+    );
+    const sal = resultadoSal.rows?.[0]?.sal;
+    if (typeof sal !== 'string' || !/^[a-f0-9]{64}$/i.test(sal)) {
+      throw new Error('sal indisponível');
+    }
 
-  await pool.query('DELETE FROM visitantes_dia WHERE dia < $1', [dia]);
-  await pool.query('DELETE FROM metricas_sal WHERE dia < $1', [dia]);
-
-  diaEmCache = dia;
-  salEmCache = sal;
-  return { dia, sal };
+    const resultado = { dia, sal };
+    if (estadoSal === novoEstado) estadoSal = resultado;
+    return resultado;
+  })().catch(erro => {
+    if (estadoSal === novoEstado) estadoSal = null;
+    throw erro;
+  });
+  estadoSal = novoEstado;
+  return novoEstado.promessa;
 }
 
 async function registrarVisitante(ip) {
@@ -118,17 +130,14 @@ async function registrarVisitante(ip) {
     if (String(process.env.METRICAS_VISITANTES_UNICOS || '').toLowerCase() === 'false') return;
     if (typeof ip !== 'string' || !ip) return;
 
-    const { sal } = await carregarSalDoDia();
+    const { dia, sal } = await carregarSalDoDia();
     const hash = hashVisitante(ip, sal);
     if (!hash) return;
 
     await pool.query(
-      `WITH hoje AS (
-         SELECT (NOW() AT TIME ZONE $1)::date AS dia
-       ),
-       inserido AS (
+      `WITH inserido AS (
          INSERT INTO visitantes_dia (dia, hash)
-         SELECT dia, $2 FROM hoje
+         VALUES ($1, $2)
          ON CONFLICT (dia, hash) DO NOTHING
          RETURNING dia
        )
@@ -136,7 +145,7 @@ async function registrarVisitante(ip) {
        SELECT dia, 'visitante_unico', 1 FROM inserido
        ON CONFLICT (dia, evento)
        DO UPDATE SET total = metricas_diarias.total + 1`,
-      [FUSO, hash]
+      [dia, hash]
     );
   } catch {
     avisarFalha();
