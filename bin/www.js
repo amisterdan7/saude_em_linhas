@@ -7,6 +7,7 @@
 var app = require('../app');
 var debug = require('debug')('saude-em-linhas:server');
 var http = require('http');
+var { initAndSeed } = require('../db/database');
 
 /**
  * Get port from environment and store in Express.
@@ -28,6 +29,11 @@ var server = http.createServer(app);
 server.listen(port, "0.0.0.0", () => {
   console.log('🟢 Rodando na porta: ' + port);
 });
+
+// Prepara a tabela do RAG uma vez, na subida. Se o banco estiver fora, o servidor
+// continua no ar e a próxima busca tenta de novo.
+initAndSeed().catch(err => console.warn('Aviso: base de referência indisponível na subida:', err.message));
+
 server.on('error', onError);
 server.on('listening', onListening);
 
