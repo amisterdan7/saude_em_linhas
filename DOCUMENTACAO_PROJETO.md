@@ -17,7 +17,7 @@ O **Saúde em Linhas** é uma aplicação web de acolhimento emocional voltada a
 | `pg` | `^8.22.0` | Pool e consultas SQL |
 | Neon PostgreSQL | Variável `DATABASE_URL` | Hospedagem PostgreSQL externa |
 | `pgvector` | Extensão `vector` criada por SQL | Armazenamento e busca vetorial com vetores de 1536 dimensões |
-| OpenAI SDK | `^7.59.0` | Upload de arquivos, embeddings e Responses API |
+| OpenAI SDK | `^7.59.0` | Chat completions, embeddings e upload de arquivos |
 | API compatível com OpenAI | Configurável por `IA_API_URL` | Chat completions usado pela análise de relatos |
 | `dotenv` | `^17.4.2` | Carregamento de `.env.local` e `.env` |
 | `nodemon` | `^3.1.14` | Reinício automático em desenvolvimento |
@@ -104,8 +104,8 @@ A aplicação segue uma separação em camadas:
 6. Banco e IA são acionados em paralelo com `Promise.allSettled`:
    - uma inserção em `REGISTROS`;
    - `analisarRelato(textoLimpo)`.
-7. Se a IA falhar, a API responde HTTP `502` com `{ "erro": "Erro ao consultar a IA." }`.
-8. Se a IA retornar, o controller atualiza o registro com análise e urgência e faz o upsert de uma emoção por nome.
+7. Se a IA não responder (timeout de 30 segundos, erro HTTP ou rede), a API responde HTTP `502` com `{ "erro": "Erro ao consultar a IA." }`.
+8. Se a IA responder algo inválido, o servidor tenta de novo uma vez e, se falhar, devolve uma carta padrão, que não é gravada como análise. Se a resposta for válida, o controller atualiza o registro com análise e urgência e faz o upsert de uma emoção por nome.
 9. Em caso de falha apenas no banco de relato, a resposta da IA ainda é enviada ao cliente.
 10. O front-end usa os dados retornados para exibir cartão de emoção, carta, músicas, livros e links.
 11. Se a resposta HTTP não for aceita ou houver falha de rede, o JavaScript executa uma análise local baseada em palavras-chave e recomendações estáticas.
@@ -221,7 +221,7 @@ Os recursos são semeados somente quando a tabela não contém registros.
 ### Scripts de banco
 
 - `npm run db:migrate`: executa `db/migrate.js` e cria `REGISTROS` e `EMOCAO`.
-- `initAndSeed()` é chamado pelo serviço RAG para criar a extensão `vector`, criar `recursos_apoio` e inserir o catálogo inicial.
+- `initAndSeed()` roda uma vez, na subida do servidor (`bin/www.js`), para criar a extensão `vector`, criar `recursos_apoio` e inserir o catálogo inicial.
 
 ### Variáveis de ambiente
 
@@ -229,16 +229,17 @@ Os recursos são semeados somente quando a tabela não contém registros.
 |---|---|---|
 | `DATABASE_URL` | Obrigatória para a aplicação se conectar ao PostgreSQL | URL do pool Neon/PostgreSQL usada por `services/service.db.js` |
 | `DATABASE_URL_UNPOOLED` | Opcional no código; preferida por `db/migrate.js` | URL direta sem pool usada pela migração |
-| `IA_API_URL` | Opcional | Endpoint compatível com Chat Completions usado pela análise de relato |
-| `IA_API_KEY` | Necessária para autenticar o serviço de IA, quando não usada `OPENAI_API_KEY` | Chave usada pelo SDK OpenAI e pelo header do Chat Completions |
-| `OPENAI_API_KEY` | Alternativa à `IA_API_KEY` | Chave legada/compatível usada pelo SDK e pelo controller |
-| `IA_MODEL` | Opcional | Modelo usado pela API de chat e pela Responses API |
+| `IA_API_URL` | Opcional | Endpoint compatível com a OpenAI (`.../v1/chat/completions` ou só `.../v1`), usado no chat e nos embeddings |
+| `IA_API_KEY` | Necessária para autenticar o serviço de IA, quando não usada `OPENAI_API_KEY` | Chave usada pelo SDK OpenAI |
+| `OPENAI_API_KEY` | Alternativa à `IA_API_KEY` | Chave usada pelo SDK quando não há `IA_API_KEY` |
+| `IA_MODEL` | Opcional | Modelo usado pela API de chat |
 | `IA_MAX_TOKENS` | Opcional | Limite máximo de tokens usado no Chat Completions |
+| `IA_TIMEOUT_MS` | Opcional | Prazo de cada chamada do chat, em milissegundos; padrão `30000` |
 | `OPENAI_EMBEDDING_MODEL` | Opcional | Modelo usado para gerar embeddings |
 | `PORT` | Opcional | Porta HTTP; padrão `3000` |
 | `NODE_ENV` | Opcional | Valor apresentado por `GET /api`; padrão `development` |
 
-O arquivo `.env.example` possui os nomes `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `IA_API_URL`, `IA_API_KEY`, `IA_MODEL`, `IA_MAX_TOKENS`, `PORT` e `NODE_ENV`. `OPENAI_API_KEY` e `OPENAI_EMBEDDING_MODEL` são variáveis reconhecidas diretamente pelo código, mas não estão listadas nesse exemplo.
+O arquivo `.env.example` possui os nomes `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `IA_API_URL`, `IA_API_KEY`, `IA_MODEL`, `IA_MAX_TOKENS`, `IA_TIMEOUT_MS`, `PORT` e `NODE_ENV`. `OPENAI_API_KEY` e `OPENAI_EMBEDDING_MODEL` são variáveis reconhecidas diretamente pelo código, mas não estão listadas nesse exemplo.
 
 O projeto procura `.env.local` e `.env`, nessa ordem de caminho no `dotenv`.
 
@@ -330,8 +331,7 @@ Falhas da inserção ou atualização no banco não transformam automaticamente 
 - O nível de urgência é limitado pelo controller a `1`, `2` ou `3`. Valores fora dessa lista são convertidos para `1`.
 - A urgência `3` faz o front-end inserir o recurso de CVV como primeiro item.
 - A resposta da IA no fluxo de chat deve ser JSON válido, sem Markdown ou texto externo.
-- Campos ausentes da resposta da IA recebem valores padrão:
-  - `conselho`: texto vazio;
+- Resposta sem `conselho` é tratada como inválida. Os outros campos ausentes recebem valores padrão:
   - `nome_emocao`: `Indefinida`;
   - `categoria`: `geral`;
   - `nivel_risco`: `baixo`;
@@ -353,8 +353,9 @@ Falhas da inserção ou atualização no banco não transformam automaticamente 
 
 - Se a conexão inicial PostgreSQL falhar, `service.db.js` registra a mensagem e encerra o processo.
 - A busca RAG pode falhar isoladamente: `analisarRelato()` registra um aviso e continua sem contexto RAG.
-- Se a IA falhar no `POST /relato`, o servidor retorna `502`.
-- Se o JSON da IA não puder ser interpretado ou estiver incompleto, `analisarRelato()` lança uma exceção.
+- Se a IA não responder no `POST /relato` (timeout, erro HTTP ou rede), o servidor retorna `502`.
+- Se o JSON da IA não puder ser interpretado ou vier sem a carta, `analisarRelato()` tenta de novo uma vez e depois devolve uma carta padrão com o contato do CVV.
+- Músicas e links com URL que não seja `https://` são descartados.
 - O navegador executa um fallback local por palavras-chave quando `/relato` não responde corretamente. Esse fallback usa cartas e categorias locais já presentes no JavaScript.
 - A conexão SSL do pool usa `rejectUnauthorized: false`.
 
@@ -416,7 +417,7 @@ Aplicar as tabelas de relatos e emoções:
 npm run db:migrate
 ```
 
-A inicialização vetorial acontece quando o serviço RAG chama `initAndSeed()`:
+A inicialização vetorial acontece uma vez, na subida do servidor, com `initAndSeed()`. Se o banco estiver fora, a próxima busca do RAG tenta de novo. Ela:
 
 - cria a extensão `vector`;
 - cria `recursos_apoio`;
