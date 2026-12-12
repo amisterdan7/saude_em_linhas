@@ -101,6 +101,18 @@ Exemplo de resposta do `POST /relato`:
 }
 ```
 
+### Quando a IA erra ou demora
+
+| Situação | O que o `POST /relato` devolve |
+|---|---|
+| A IA não responde em 30 segundos (`IA_TIMEOUT_MS`), dá erro HTTP ou está sem rede | `502` com `{ "erro": "Erro ao consultar a IA." }` |
+| A IA responde com JSON quebrado ou sem a carta | Tenta de novo uma vez. Se falhar, `200` com uma carta padrão do servidor, que traz o telefone do CVV |
+| `nivel_urgencia` fora de 1, 2 ou 3 | Vira `1` |
+| Música ou link com URL que não é `https://` | O item é descartado |
+| Recomendações ou textos demais | No máximo 3 músicas, 2 livros e 2 links, com textos cortados |
+
+A carta padrão usa `nivel_urgencia: 2` para a tela mostrar o CVV, já que o relato não foi avaliado. Ela não é gravada como análise: o relato fica salvo com `ANALISE` e `NIVEL_URGENCIA` vazios.
+
 ---
 
 ## Banco de dados
@@ -241,9 +253,11 @@ tests/
 ├── setup.js              # Define variáveis de ambiente falsas antes de cada arquivo
 ├── mocks/
 │   ├── db.js             # Pool do PostgreSQL falso (pool.query é um jest.fn)
-│   └── ia.js             # fetch do chat completions + SDK da OpenAI falsos
+│   └── ia.js             # SDK da OpenAI falso (chat, embeddings e arquivos)
 ├── paginas.test.js       # GET / e GET /api
 ├── relato.test.js        # POST /relato: validação, análise, corte em 2000, IA falhando
+├── robustez-ia.test.js   # IA com JSON quebrado, urgência inválida, links inseguros
+├── ia-timeout.test.js    # IA que não responde: SDK real contra um servidor local
 ├── banco-fora.test.js    # Banco inacessível: o servidor continua respondendo
 ├── ingerir.test.js       # npm run ingerir: divisão em trechos, tipos de arquivo, gravação
 └── limpar-relatos.test.js # npm run limpar-relatos: prazo de 6 meses, --simular, banco fora
@@ -282,14 +296,15 @@ expect(pool.query).toHaveBeenCalledWith(expect.stringMatching(/INSERT INTO REGIS
 
 | Função | O que faz |
 |---|---|
-| `ia.mockFetchIA()` | A IA responde `ia.analisePadrao` (JSON válido) |
-| `ia.mockFetchIA({ nivel_urgencia: 3 })` | Igual, sobrescrevendo campos |
-| `ia.mockFetchIAConteudo('texto bruto')` | A IA responde exatamente esse texto (ex.: JSON inválido) |
-| `ia.mockFetchIAFalha(500)` | A IA responde com erro HTTP |
-| `ia.mockFetchIAFalhaRede()` | O `fetch` rejeita (sem rede) |
+| `ia.mockIA()` | A IA responde `ia.analisePadrao` (JSON válido) |
+| `ia.mockIA({ nivel_urgencia: 3 })` | Igual, sobrescrevendo campos |
+| `ia.mockIAConteudo('texto bruto')` | A IA responde exatamente esse texto (ex.: JSON inválido). Com mais de um argumento, responde um por tentativa |
+| `ia.mockIAFalha(500)` | A IA responde com erro HTTP |
+| `ia.mockIAFalhaRede()` | A chamada falha (sem rede) |
+| `ia.chat` | `jest.fn` da chamada do chat |
 | `ia.openai.embeddings.create` / `files.create` / `responses.create` | `jest.fn` do SDK — use `mockResolvedValueOnce`, `mockRejectedValueOnce`, `toHaveBeenCalled` |
 
-Para inspecionar o que foi enviado à IA: `JSON.parse(global.fetch.mock.calls[0][1].body)`.
+Para inspecionar o que foi enviado à IA: `ia.chat.mock.calls[0][0]`.
 
 > Para testar com o pool **real** (sem mock do banco), não use o `jest.mock` do `service.db`: o `tests/setup.js` aponta o `DATABASE_URL` para um endereço que recusa conexão, como em `tests/banco-fora.test.js`.
 

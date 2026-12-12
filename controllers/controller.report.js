@@ -33,30 +33,34 @@ async function enviarRelato(req, res) {
 
   const ia = iaResult.value;
 
-  // Atualiza registro com análise da IA
+  // Atualiza registro com análise da IA (a carta padrão não é análise: o relato fica sem ela)
   if (dbResult.status === 'fulfilled') {
     const id = dbResult.value.rows[0].id_relato;
     console.log(`[DB] Relato #${id} salvo`);
-    await pool.query(
-      `UPDATE REGISTROS SET ANALISE=$1, NIVEL_URGENCIA=$2 WHERE ID_RELATO=$3`,
-      [ia.conselho.slice(0, 100), ia.nivel_urgencia, id]
-    ).catch(e => console.error('[DB UPDATE]', e.message));
+    if (!ia.padrao) {
+      await pool.query(
+        `UPDATE REGISTROS SET ANALISE=$1, NIVEL_URGENCIA=$2 WHERE ID_RELATO=$3`,
+        [ia.conselho.slice(0, 100), ia.nivel_urgencia, id]
+      ).catch(e => console.error('[DB UPDATE]', e.message));
+    }
   } else {
     console.error('[DB]', dbResult.reason?.message);
   }
 
   // Upsert emoção
-  const { nome_emocao, categoria, nivel_risco } = ia.emocao;
-  const existe = await pool.query(
-    `SELECT id_emocao FROM EMOCAO WHERE LOWER(NOME_EMOCAO) = LOWER($1)`,
-    [nome_emocao]
-  ).catch(() => ({ rows: [] }));
+  if (!ia.padrao) {
+    const { nome_emocao, categoria, nivel_risco } = ia.emocao;
+    const existe = await pool.query(
+      `SELECT id_emocao FROM EMOCAO WHERE LOWER(NOME_EMOCAO) = LOWER($1)`,
+      [nome_emocao]
+    ).catch(() => ({ rows: [] }));
 
-  if (!existe.rows.length) {
-    await pool.query(
-      `INSERT INTO EMOCAO (NOME_EMOCAO, CATEGORIA, NIVEL_RISCO) VALUES ($1,$2,$3)`,
-      [nome_emocao, categoria, nivel_risco]
-    ).catch(e => console.error('[DB EMOCAO]', e.message));
+    if (!existe.rows.length) {
+      await pool.query(
+        `INSERT INTO EMOCAO (NOME_EMOCAO, CATEGORIA, NIVEL_RISCO) VALUES ($1,$2,$3)`,
+        [nome_emocao, categoria, nivel_risco]
+      ).catch(e => console.error('[DB EMOCAO]', e.message));
+    }
   }
 
   return res.json({
