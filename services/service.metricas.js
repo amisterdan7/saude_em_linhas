@@ -66,14 +66,20 @@ async function registrarEvento(evento) {
   }
 }
 
+function normalizarIp(ip) {
+  if (typeof ip !== 'string') return '';
+  return ip.trim().replace(/^::ffff:/i, '');
+}
+
 function hashVisitante(ip, sal) {
   try {
-    if (typeof ip !== 'string' || !ip || typeof sal !== 'string') {
+    const ipNormalizado = normalizarIp(ip);
+    if (!ipNormalizado || typeof sal !== 'string') {
       avisarFalha();
       return null;
     }
     return crypto.createHmac('sha256', sal)
-      .update(ip)
+      .update(ipNormalizado)
       .digest('hex');
   } catch {
     avisarFalha();
@@ -83,11 +89,14 @@ function hashVisitante(ip, sal) {
 
 async function carregarSalDoDia() {
   const resultadoDia = await pool.query(
-    'SELECT (NOW() AT TIME ZONE $1)::date AS dia',
+    "SELECT TO_CHAR((NOW() AT TIME ZONE $1)::date, 'YYYY-MM-DD') AS dia",
     [FUSO]
   );
-  const dia = resultadoDia.rows?.[0]?.dia;
-  if (typeof dia !== 'string' || !dia) throw new Error('dia indisponível');
+  const bruto = resultadoDia.rows?.[0]?.dia;
+  const dia = bruto instanceof Date
+    ? `${bruto.getFullYear()}-${String(bruto.getMonth() + 1).padStart(2, '0')}-${String(bruto.getDate()).padStart(2, '0')}`
+    : (typeof bruto === 'string' ? bruto.slice(0, 10) : '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error('dia indisponível');
 
   if (estadoSal?.dia === dia) {
     return estadoSal.promessa || estadoSal;
@@ -128,10 +137,11 @@ async function carregarSalDoDia() {
 async function registrarVisitante(ip) {
   try {
     if (String(process.env.METRICAS_VISITANTES_UNICOS || '').toLowerCase() === 'false') return;
-    if (typeof ip !== 'string' || !ip) return;
+    const ipNormalizado = normalizarIp(ip);
+    if (!ipNormalizado) return;
 
     const { dia, sal } = await carregarSalDoDia();
-    const hash = hashVisitante(ip, sal);
+    const hash = hashVisitante(ipNormalizado, sal);
     if (!hash) return;
 
     await pool.query(

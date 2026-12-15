@@ -50,7 +50,7 @@ beforeEach(() => {
   sais.clear();
   pool.query.mockImplementation(async (sql, parametros = []) => {
     const textoSql = String(sql);
-    if (/SELECT \(NOW\(\) AT TIME ZONE \$1\)::date AS dia/i.test(textoSql)) {
+    if (/SELECT .*NOW\(\) AT TIME ZONE \$1.*AS dia/i.test(textoSql)) {
       return { rows: [{ dia: DIA }], rowCount: 1 };
     }
     if (/DELETE FROM metricas_sal/i.test(textoSql)) {

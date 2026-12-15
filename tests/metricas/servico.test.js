@@ -12,7 +12,7 @@ let totalVisitantesUnicos;
 function instalarMockDoBanco() {
   pool.query.mockImplementation(async (sql, parametros = []) => {
     const textoSql = String(sql);
-    if (/SELECT \(NOW\(\) AT TIME ZONE \$1\)::date AS dia/i.test(textoSql)) {
+    if (/SELECT .*NOW\(\) AT TIME ZONE \$1.*AS dia/i.test(textoSql)) {
       return { rows: [{ dia: diaAtual }], rowCount: 1 };
     }
     if (/DELETE FROM metricas_sal/i.test(textoSql)) {
@@ -119,14 +119,30 @@ describe('service.metricas', () => {
     );
   });
 
-  test('HMAC usa somente o IP e o sal, produzindo hash hexadecimal', () => {
+  test('HMAC usa somente o IP normalizado (::ffff: → IPv4) e o sal, produzindo hash hexadecimal', () => {
     const ip = '203.0.113.42';
-    const hashA = metricas.hashVisitante(ip, 'a'.repeat(64));
+    const salA = 'a'.repeat(64);
+    const hashA = metricas.hashVisitante(ip, salA);
+    const hashMapeado = metricas.hashVisitante(`::ffff:${ip}`, salA);
     const hashB = metricas.hashVisitante(ip, 'b'.repeat(64));
 
+    expect(hashA).toBe(hashMapeado);
     expect(hashA !== hashB).toBe(true);
     expect(/^[a-f0-9]{64}$/.test(hashA)).toBe(true);
     expect(hashA === ip).toBe(false);
+  });
+
+  test('IPv4 e IPv4 mapeado em IPv6 (::ffff:) contam como um único visitante', async () => {
+    await metricas.registrarVisitante('203.0.113.49');
+    await metricas.registrarVisitante('::ffff:203.0.113.49');
+
+    const hashes = pool.query.mock.calls
+      .filter(([sql]) => /INSERT INTO visitantes_dia/i.test(sql))
+      .map(([, valores]) => valores[1]);
+
+    expect(hashes).toHaveLength(2);
+    expect(new Set(hashes).size).toBe(1);
+    expect(totalVisitantesUnicos).toBe(1);
   });
 
   test('armazena o sal do dia e envia ao banco somente data e hashes', async () => {
