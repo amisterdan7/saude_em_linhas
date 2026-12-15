@@ -4,6 +4,7 @@ jest.mock('../../controllers/controller.report', () => ({
   enviarRelato: jest.fn((req, res) => res.status(200).json({ ok: true })),
 }));
 
+const express = require('express');
 const request = require('supertest');
 const pool = require('../mocks/db');
 
@@ -22,6 +23,7 @@ process.env.METRICAS_VISITANTES_UNICOS = 'true';
 process.env.METRICAS_FUSO = 'America/Sao_Paulo';
 
 const metricas = require('../../services/service.metricas');
+const middlewareMetricas = require('../../middleware/middleware.metricas');
 const app = require('../../app');
 
 function incrementar(evento) {
@@ -183,5 +185,23 @@ describe('middleware de métricas de acesso', () => {
 
     expect(resposta.status).toBe(200);
     expect(rejeicoes).toHaveLength(0);
+  });
+
+  test('ignora GET / com status diferente de 200 e não adiciona cookies', async () => {
+    const appErro = express();
+    appErro.use(middlewareMetricas);
+    appErro.get('/', (req, res) => res.status(500).send('erro'));
+
+    const respostaErro = await request(appErro).get('/').set('User-Agent', 'Mozilla/5.0');
+    await aguardarMetricas();
+
+    expect(respostaErro.status).toBe(500);
+    expect(totais.size).toBe(0);
+    expect(hashesVisitantes()).toHaveLength(0);
+
+    const respostaOk = await request(app).get('/').set('User-Agent', 'Mozilla/5.0');
+    await aguardarMetricas();
+    expect(respostaOk.status).toBe(200);
+    expect(respostaOk.headers['set-cookie']).toBeUndefined();
   });
 });
