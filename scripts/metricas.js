@@ -45,7 +45,7 @@ dias AS (
   )::date AS dia
   FROM intervalo
 )
-SELECT dias.dia, metricas_diarias.evento, metricas_diarias.total
+SELECT TO_CHAR(dias.dia, 'YYYY-MM-DD') AS dia, metricas_diarias.evento, metricas_diarias.total
 FROM dias
 LEFT JOIN metricas_diarias ON metricas_diarias.dia = dias.dia
 ORDER BY dias.dia, metricas_diarias.evento`;
@@ -74,7 +74,9 @@ function parseArgs(args) {
 }
 
 function diaComoTexto(dia) {
-  if (dia instanceof Date) return dia.toISOString().slice(0, 10);
+  if (dia instanceof Date) {
+    return `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, '0')}-${String(dia.getDate()).padStart(2, '0')}`;
+  }
   return String(dia).slice(0, 10);
 }
 

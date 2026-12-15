@@ -133,4 +133,16 @@ describe('script de relatório de métricas', () => {
     expect(io.stderr.write.mock.calls[0][0]).not.toContain('postgres://');
     expect(mockPool.end).toHaveBeenCalledTimes(1);
   });
+
+  test('formata corretamente dia vindo como Date ou texto ISO', async () => {
+    const io = criarIo();
+    mockPool.query.mockResolvedValueOnce({
+      rows: [{ dia: new Date(2026, 11, 15), evento: 'acesso', total: 3 }],
+    });
+
+    const status = await main(['--dias', '1'], io);
+    expect(status).toBe(0);
+    expect(io.stdout.write.mock.calls[0][0]).toContain('2026-12-15');
+    expect(mockPool.end).toHaveBeenCalledTimes(1);
+  });
 });
