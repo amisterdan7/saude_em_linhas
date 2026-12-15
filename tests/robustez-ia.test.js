@@ -109,6 +109,7 @@ describe('limpeza da análise', () => {
     'data:text/html,x', '//exemplo.com', 'exemplo.com', '', null, undefined, 42,
   ])('recomendação com url %p → descartada', async url => {
     const boa = 'https://exemplo.com/ok';
+    pool.mockRag([{ titulo: 'Base', categoria: 'geral', conteudo: `Recurso (${boa})`, similaridade: 0.9 }]);
     ia.mockIA({
       musicas: [{ titulo: 'Ruim', artista: 'A', url }, { titulo: 'Boa', artista: 'A', url: boa }],
       links: [{ titulo: 'Ruim', descricao: 'D', url }, { titulo: 'Bom', descricao: 'D', url: boa }],
@@ -123,6 +124,7 @@ describe('limpeza da análise', () => {
   test('limita quantidade e tamanho, e ignora itens malformados e campos extras', async () => {
     const longo = 'x'.repeat(5000);
     const url = 'https://exemplo.com';
+    pool.mockRag([{ titulo: 'Base', categoria: 'geral', conteudo: `Recurso (${url})`, similaridade: 0.9 }]);
     ia.mockIA({
       musicas: [null, 'texto', { url }, ...Array(10).fill({ titulo: longo, artista: longo, url, extra: 1 })],
       livros: Array(10).fill({ titulo: longo, autor: longo, descricao: longo }),
@@ -136,5 +138,135 @@ describe('limpeza da análise', () => {
     expect(body.musicas).toEqual(Array(3).fill({ titulo: t150, artista: t150, url }));
     expect(body.livros).toEqual(Array(2).fill({ titulo: t150, autor: t150, descricao: t300 }));
     expect(body.links).toEqual(Array(2).fill({ titulo: t150, descricao: t300, url }));
+  });
+});
+
+describe('recomendações com base no RAG', () => {
+  const TRECHO_SEED = {
+    id: 1,
+    titulo: 'Pausa e Desaceleração',
+    categoria: 'burnout',
+    conteudo: 'Faça uma pausa de 10 minutos longe das telas.',
+    musica_url: 'https://open.spotify.com/track/6kkwzB6hXLIONkEk9JciA6',
+    video_url: 'https://www.youtube.com/watch?v=inpok4MKVLM',
+    openai_file_id: null,
+    similaridade: 0.88,
+  };
+
+  test('o prompt enviado à IA contém título, categoria, musica_url e video_url do RAG e sem URLs de exemplo', async () => {
+    pool.mockRag([TRECHO_SEED]);
+
+    await enviar();
+
+    const [corpoIA] = ia.chat.mock.calls[0];
+    const msgSistema = corpoIA.messages.find(m => m.role === 'system').content;
+    const msgUsuario = corpoIA.messages.find(m => m.role === 'user').content;
+
+    expect(msgUsuario).toContain(TRECHO_SEED.titulo);
+    expect(msgUsuario).toContain(TRECHO_SEED.categoria);
+    expect(msgUsuario).toContain(TRECHO_SEED.musica_url);
+    expect(msgUsuario).toContain(TRECHO_SEED.video_url);
+    expect(msgSistema).not.toMatch(/https:\/\/[^"\s]*\.\.\./);
+  });
+
+  test('URL que a IA inventou (fora do contexto) é descartada de musicas e de links', async () => {
+    pool.mockRag([{
+      id: 2,
+      titulo: 'Caso 01: Exaustão Mental',
+      categoria: 'Protocolos',
+      conteudo: 'Link: Cartilha (https://www.gov.br/saude)',
+      musica_url: null,
+      video_url: null,
+      similaridade: 0.91,
+    }]);
+    ia.mockIA({
+      musicas: [
+        { titulo: 'Inventada', artista: 'Desconhecido', url: 'https://open.spotify.com/track/inventada123' },
+      ],
+      links: [
+        { titulo: 'Link inventado', descricao: 'Não está no RAG', url: 'https://site-inventado.exemplo.com/guia' },
+      ],
+    });
+
+    const { status, body } = await enviar();
+
+    expect(status).toBe(200);
+    expect(body.musicas).toEqual([]);
+    expect(body.links).toEqual([]);
+  });
+
+  test('URL presente no contexto (colunas e texto do trecho) é mantida e a inventada ao lado é descartada', async () => {
+    const linkContexto = 'https://www.gov.br/saude';
+    pool.mockRag([{
+      ...TRECHO_SEED,
+      conteudo: `Conduta de pausa.\nLink: Cartilha de Saúde Mental no Trabalho (${linkContexto})`,
+    }]);
+    ia.mockIA({
+      musicas: [
+        { titulo: 'Weightless', artista: 'Marconi Union', url: TRECHO_SEED.musica_url },
+        { titulo: 'Relaxing Ambient', artista: 'YouTube', url: TRECHO_SEED.video_url },
+        { titulo: 'Inventada', artista: 'Alguém', url: 'https://open.spotify.com/track/falsa' },
+      ],
+      links: [
+        { titulo: 'Cartilha de Saúde Mental', descricao: 'Ministério da Saúde', url: linkContexto },
+        { titulo: 'Falso', descricao: 'Fora do RAG', url: 'https://falso.exemplo.com' },
+      ],
+    });
+
+    const { status, body } = await enviar();
+
+    expect(status).toBe(200);
+    expect(body.musicas).toEqual([
+      { titulo: 'Weightless', artista: 'Marconi Union', url: TRECHO_SEED.musica_url },
+      { titulo: 'Relaxing Ambient', artista: 'YouTube', url: TRECHO_SEED.video_url },
+    ]);
+    expect(body.links).toEqual([
+      { titulo: 'Cartilha de Saúde Mental', descricao: 'Ministério da Saúde', url: linkContexto },
+    ]);
+  });
+
+  test('IA devolve musicas vazio e contexto tem musica_url/video_url → preenche a partir do banco', async () => {
+    pool.mockRag([
+      TRECHO_SEED,
+      {
+        id: 2,
+        titulo: 'Aterramento 5-4-3-2-1',
+        categoria: 'ansiedade',
+        conteudo: 'Observe 5 objetos ao seu redor.',
+        musica_url: 'https://open.spotify.com/track/0qGkaEK2BDIi49Bl69ZKqf',
+        video_url: 'https://www.youtube.com/watch?v=O-6f5wQXSu8',
+        similaridade: 0.72,
+      },
+    ]);
+    ia.mockIA({ musicas: [] });
+
+    const { status, body } = await enviar();
+
+    expect(status).toBe(200);
+    expect(body.musicas).toEqual([
+      { titulo: 'Pausa e Desaceleração', artista: 'Sugestão da base', url: TRECHO_SEED.musica_url },
+      { titulo: 'Pausa e Desaceleração', artista: 'Sugestão da base', url: TRECHO_SEED.video_url },
+      { titulo: 'Aterramento 5-4-3-2-1', artista: 'Sugestão da base', url: 'https://open.spotify.com/track/0qGkaEK2BDIi49Bl69ZKqf' },
+    ]);
+  });
+
+  test.each([
+    ['RAG sem trechos', () => pool.mockRag([])],
+    ['RAG indisponível (erro nos embeddings)', () => ia.openai.embeddings.create.mockRejectedValueOnce(new Error('sem rede'))],
+  ])('sem contexto (%s) → musicas e links vazios, livros mantidos, sem erro', async (_caso, preparar) => {
+    preparar();
+    const livros = [{ titulo: 'A Sociedade do Cansaço', autor: 'Byung-Chul Han', descricao: 'Sobre o esgotamento.' }];
+    ia.mockIA({
+      musicas: [{ titulo: 'Qualquer', artista: 'A', url: 'https://open.spotify.com/track/x' }],
+      livros,
+      links: [{ titulo: 'CVV', descricao: 'Apoio', url: 'https://cvv.org.br' }],
+    });
+
+    const { status, body } = await enviar();
+
+    expect(status).toBe(200);
+    expect(body.musicas).toEqual([]);
+    expect(body.links).toEqual([]);
+    expect(body.livros).toEqual(livros);
   });
 });
