@@ -1,5 +1,5 @@
 // middleware/middleware.seguranca.js
-// Cabeçalhos HTTP de segurança via Helmet (CSP em report-only por padrão) e Permissions-Policy.
+// Cabeçalhos HTTP de segurança via Helmet (CSP bloqueando por padrão) e Permissions-Policy.
 
 const helmet = require('helmet');
 
@@ -9,7 +9,7 @@ const PERMISSIONS_POLICY = 'camera=(), geolocation=(), microphone=(self), paymen
 function montarDiretivasCsp(emProducao) {
   const diretivas = {
     'default-src': ["'self'"],
-    'script-src': ["'self'", 'https://cdnjs.cloudflare.com'],
+    'script-src': ["'self'"],
     'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     'font-src': ["'self'", 'https://fonts.gstatic.com'],
     'img-src': ["'self'", 'data:'],
@@ -49,7 +49,7 @@ function cabecalhosSeguranca() {
 
   return function middlewareSeguranca(req, res, next) {
     const emProducao = process.env.NODE_ENV === 'production';
-    const somenteRelatorio = process.env.CSP_MODO !== 'enforce';
+    const somenteRelatorio = process.env.CSP_MODO === 'report-only';
     const chave = `${emProducao}:${somenteRelatorio}`;
 
     let instancia = cache.get(chave);

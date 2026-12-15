@@ -1,3 +1,20 @@
-<h1><%= message %></h1>
-<h2><%= status %></h2>
-<% if (stack) { %><pre><%= stack %></pre><% } %>
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Erro <%= status %> — Saúde em Linhas</title>
+		<script src="/javascripts/tema.js"></script>
+		<link rel="stylesheet" href="/stylesheets/style.css" />
+		<link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml" />
+	</head>
+	<body>
+		<main class="main policy">
+			<h1><%= message %></h1>
+			<p>Erro <%= status %>.</p>
+			<p><a href="/">← Voltar para a carta</a></p>
+			<p>Se você precisa conversar agora, ligue <a href="tel:188">188 (CVV)</a>, gratuito, 24 horas.</p>
+			<% if (stack) { %><pre class="error-stack"><%= stack %></pre><% } %>
+		</main>
+	</body>
+</html>

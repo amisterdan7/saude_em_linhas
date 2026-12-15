@@ -15,7 +15,7 @@ const catalogoInicial = [
     categoria: 'ansiedade',
     gatilho: 'estou ansioso, mente acelerada, preocupado, nervoso, insônia',
     conteudo: 'Use a técnica de aterramento 5-4-3-2-1: observe 5 objetos ao seu redor, 4 coisas que pode tocar, 3 sons, 2 aromas e 1 gosto.',
-    musica_url: 'https://open.spotify.com/track/3be9ACTxtcL6Zm4vJRUiPG',
+    musica_url: 'https://open.spotify.com/track/0qGkaEK2BDIi49Bl69ZKqf',
     video_url: 'https://www.youtube.com/watch?v=O-6f5wQXSu8'
   }
 ];

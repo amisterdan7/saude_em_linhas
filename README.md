@@ -47,7 +47,7 @@ O **Saúde em Linhas** é uma aplicação web em que a pessoa escreve, de forma 
 | **EJS** | Template engine para renderizar as páginas no servidor |
 | **HTML, CSS e JavaScript puro** | Interface e interação, sem frameworks |
 | **Google Fonts** | Tipografia — Nunito, Lora, Special Elite e Courier Prime (estilo de carta/máquina de escrever) |
-| **Lucide** | Biblioteca de ícones |
+| **SVG embutido** | Ícones (desenhos do Lucide copiados para o código, sem CDN) |
 
 ### Desenvolvimento
 | Ferramenta | Uso |
@@ -66,17 +66,40 @@ saude_em_linhas/
 ├── bin/www.js                    # Inicialização do servidor HTTP
 ├── controllers/
 │   ├── controller.ai.js          # Integração com a API de IA (prompt + tratamento da resposta)
+│   ├── controller.audio.js       # Recebe áudio em memória (multer) e devolve o texto transcrito
 │   └── controller.report.js      # Recebe o relato, salva no banco e retorna a análise
 ├── services/
-│   └── service.db.js             # Pool de conexão com o PostgreSQL
-├── routes/index.js               # Rotas GET (página inicial e /api)
-├── scripts/ingerir.js            # npm run ingerir: carrega a base de referência da IA
-├── views/                        # Templates EJS (index e erro)
+│   ├── service.db.js             # Pool de conexão com o PostgreSQL
+│   ├── service.openai.js         # Cliente da IA: chat, embeddings e busca do RAG
+│   ├── service.policy.js         # Versão atual da Política de Privacidade
+│   └── service.transcricao.js    # Transcrição de áudio (Buffer → texto), isolado do Express
+├── middleware/                   # Erros, limite de requisições e cabeçalhos de segurança
+├── db/                           # migrate.js (tabelas) e database.js (base do RAG)
+├── routes/index.js               # Rotas GET (página inicial, /privacidade e /api)
+├── scripts/
+│   ├── ingerir.js                # npm run ingerir: carrega a base de referência da IA
+│   └── limpar-relatos.js         # npm run limpar-relatos: apaga relatos com mais de 6 meses
+├── static/data.md                # Material de referência da IA
+├── tests/                        # Testes (Jest e Supertest)
+├── views/                        # Templates EJS (index, privacidade e erro)
 ├── public/
+│   ├── javascripts/audio.js      # Gravação por voz (MediaRecorder) e envio para /transcrever
 │   ├── javascripts/main.js       # Lógica da interface (envio do relato, exibição da carta)
+│   ├── javascripts/tema.js       # Modo claro/escuro (carregado no <head>, antes do CSS)
 │   └── stylesheets/              # Estilos
-└── .env.exemple                  # Modelo das variáveis de ambiente
+└── .env.example                  # Modelo das variáveis de ambiente
 ```
+
+---
+
+## Modo claro e escuro
+
+O botão com ícone de sol ou lua, na página inicial e na Política de Privacidade, alterna o tema.
+
+- **Primeira visita:** segue o sistema (`prefers-color-scheme`). Sem JavaScript, fica no escuro e o botão não aparece.
+- **Escolha salva:** o clique grava `"claro"` ou `"escuro"` no `localStorage`, na chave `tema`. Ela vale mais que o sistema, fica só no navegador e não é apagada por "Revogar consentimento".
+- **Como funciona:** `public/javascripts/tema.js` põe `data-tema` no `<html>`. Ele precisa ficar no `<head>`, **antes do CSS e sem `defer` nem `async`**, para a página não piscar no tema errado.
+- **Cores novas:** use as variáveis do `style.css`. O `:root` é o tema escuro e o `:root[data-tema="claro"]` troca os valores. Evite cor fixa fora desses blocos, a não ser em partes iguais nos dois temas, como a caixa de erro.
 
 ---
 
@@ -85,8 +108,10 @@ saude_em_linhas/
 | Método | Rota | Descrição |
 |---|---|---|
 | `GET` | `/` | Página principal |
+| `GET` | `/privacidade` | Política de Privacidade |
 | `GET` | `/api` | Informações básicas da API |
-| `POST` | `/relato` | Envia um relato (`{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v1" }`) e retorna carta, emoção, urgência e recomendações |
+| `POST` | `/relato` | Envia um relato (`{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v2" }`) e retorna carta, emoção, urgência e recomendações |
+| `POST` | `/transcrever` | Recebe áudio em `multipart/form-data` (apenas em memória, sem salvar em disco nem no banco) e devolve `{ "texto": "...", "cortado": false }` para revisão antes do envio |
 
 Exemplo de resposta do `POST /relato`:
 
@@ -101,24 +126,66 @@ Exemplo de resposta do `POST /relato`:
 }
 ```
 
+### Quando a IA erra ou demora
+
+| Situação | O que o `POST /relato` devolve |
+|---|---|
+| A IA não responde em 30 segundos (`IA_TIMEOUT_MS`), dá erro HTTP ou está sem rede | `502` com `{ "erro": "Erro ao consultar a IA." }` |
+| A IA responde com JSON quebrado ou sem a carta | Tenta de novo uma vez. Se falhar, `200` com uma carta padrão do servidor, que traz o telefone do CVV |
+| `nivel_urgencia` fora de 1, 2 ou 3 | Vira `1` |
+| Música ou link com URL que não é `https://` | O item é descartado |
+| Recomendações ou textos demais | No máximo 3 músicas, 2 livros e 2 links, com textos cortados |
+
+A carta padrão usa `nivel_urgencia: 2` para a tela mostrar o CVV, já que o relato não foi avaliado. Ela não é gravada como análise: o relato fica salvo com `ANALISE` e `NIVEL_URGENCIA` vazios.
+
+### `POST /transcrever` (modo áudio)
+
+Recebe `multipart/form-data` com os campos de texto antes do arquivo:
+
+- `consentimento` (`"true"`) e `consentimento_internacional` (`"true"`)
+- `versao_politica` (deve bater com a versão vigente da Política de Privacidade)
+- `audio` (arquivo único, até **4 MB**, formatos `audio/webm`, `audio/mp4`, `audio/mpeg`, `audio/wav` ou `audio/ogg`)
+
+| Status | Quando acontece | Corpo devolvido |
+|---|---|---|
+| `200` | Áudio transcrito (texto cortado em até 2.000 caracteres) | `{ "texto": "...", "cortado": true \| false }` |
+| `400` | Falta de aceite LGPD, versão antiga da política, campo `audio` ausente/vazio ou multipart inválido | `{ "erro": "..." }` |
+| `413` | Arquivo maior que 4 MB | `{ "erro": "O áudio é muito grande (máximo de 4 MB). Grave um trecho menor." }` |
+| `415` | Tipo MIME fora da lista aceita | `{ "erro": "Formato de áudio não aceito. Use webm, mp4, mp3, wav ou ogg." }` |
+| `422` | Nenhuma fala reconhecida na transcrição | `{ "erro": "Não consegui entender o áudio. Tente gravar de novo, falando perto do microfone." }` |
+| `429` | Mais de 3 requisições por minuto por IP (configurável via `RATE_LIMIT_TRANSCREVER_MAX`) | `{ "erro": "Muitas gravações em pouco tempo. Aguarde um minuto e tente de novo." }` |
+| `502` | Provedor fora do ar, erro HTTP ou estouro do prazo de 45 s (`TRANSCRICAO_TIMEOUT_MS`) | `{ "erro": "Não foi possível transcrever o áudio agora. Tente de novo em alguns minutos ou escreva sua carta." }` |
+
+Variáveis opcionais da transcrição (usa `IA_API_KEY` / `OPENAI_API_KEY` e `IA_API_URL`):
+
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `TRANSCRICAO_MODEL` | `gpt-4o-mini-transcribe` | Modelo usado na transcrição de áudio |
+| `TRANSCRICAO_IDIOMA` | `pt` | Idioma esperado do áudio |
+| `TRANSCRICAO_TIMEOUT_MS` | `45000` | Prazo em ms da chamada ao provedor (`maxRetries: 0`) |
+
 ---
 
 ## Banco de dados
 
-A aplicação utiliza duas tabelas no PostgreSQL:
+A aplicação utiliza três tabelas no PostgreSQL:
 
-- **REGISTROS** — `ID_RELATO`, `CONTEUDO`, `ANALISE`, `NIVEL_URGENCIA`
+- **REGISTROS** — `ID_RELATO`, `CONTEUDO`, `ANALISE`, `NIVEL_URGENCIA`, `CRIADO_EM`, `VERSAO_POLITICA` (versão da política que a pessoa aceitou; vazia nos relatos antigos)
 - **EMOCAO** — `ID_EMOCAO`, `NOME_EMOCAO`, `CATEGORIA`, `NIVEL_RISCO`
+- **recursos_apoio** — base de referência da IA, criada sozinha na subida do servidor (precisa da extensão `pgvector`)
 
-Exemplo de criação:
+O comando `npm run db:migrate` cria `REGISTROS` e `EMOCAO` e acrescenta as colunas que faltarem. Pode ser rodado mais de uma vez. **Rode antes de publicar uma versão que muda o banco:** sem a coluna `VERSAO_POLITICA`, os relatos não são salvos. O resultado equivale a:
 
 ```sql
 CREATE TABLE REGISTROS (
   ID_RELATO      SERIAL PRIMARY KEY,
   CONTEUDO       TEXT NOT NULL,
   ANALISE        VARCHAR(100),
-  NIVEL_URGENCIA INT
+  NIVEL_URGENCIA INT,
+  CRIADO_EM      DATE NOT NULL DEFAULT CURRENT_DATE,
+  VERSAO_POLITICA VARCHAR(20)
 );
+CREATE INDEX IDX_REGISTROS_CRIADO_EM ON REGISTROS (CRIADO_EM);
 
 CREATE TABLE EMOCAO (
   ID_EMOCAO   SERIAL PRIMARY KEY,
@@ -137,12 +204,12 @@ CREATE TABLE EMOCAO (
 1. Clone o repositório e instale as dependências:
 
    ```bash
-   git clone git@github.com:Carlos-iso/saude_em_linhas.git
+   git clone https://github.com/amisterdan7/saude_em_linhas.git
    cd saude_em_linhas
    npm install
    ```
 
-2. Copie `.env.exemple` para `.env` e preencha:
+2. Copie `.env.example` para `.env` e preencha:
 
    ```env
    DATABASE_URL=postgresql://usuario:senha@host:5432/banco
@@ -153,7 +220,7 @@ CREATE TABLE EMOCAO (
    NODE_ENV=development
    ```
 
-3. Crie as tabelas no banco (ver seção **Banco de dados**).
+3. Crie as tabelas no banco: `npm run db:migrate` (ver seção **Banco de dados**).
 
 4. Inicie o servidor:
 
@@ -174,7 +241,7 @@ A IA consulta a tabela `recursos_apoio` antes de responder a um relato (RAG). O 
 # Ver quantos trechos seriam gravados, sem chamar a OpenAI nem o banco
 npm run ingerir -- static/data.md --simular
 
-# Gravar de verdade
+# Gravar de verdade (texto, áudio ou vídeo)
 npm run ingerir -- static/data.md --categoria "Protocolos" --fonte "Equipe Saúde em Linhas" --licenca "Própria"
 ```
 
@@ -189,7 +256,25 @@ npm run ingerir -- static/data.md --categoria "Protocolos" --fonte "Equipe Saúd
 
 **Reprocessar é seguro:** cada trecho guarda o nome do arquivo na coluna `origem`. Rodar o comando de novo com o mesmo arquivo apaga os trechos antigos dele e grava os novos, sem duplicar. Por isso, dois arquivos diferentes não podem ter o mesmo nome. Se a OpenAI falhar, nada é apagado.
 
-Áudio (`.mp3`, `.m4a`, `.wav`, `.webm`, `.ogg`) e vídeo (`.mp4`, `.mov`) já são reconhecidos, mas só serão aceitos quando a transcrição (Branch 5) estiver na `develop`.
+**Áudio e vídeo:** aceita `.mp3`, `.m4a`, `.wav`, `.webm`, `.ogg`, `.mp4` e `.mov`. O `ffmpeg-static` extrai o som e o divide em partes de 5 minutos, que são transcritas pela OpenAI (`services/service.transcricao.js`). O texto é cortado por tamanho, como um arquivo sem títulos.
+
+- As partes ficam bem abaixo do limite de 25 MB da OpenAI. Os 5 minutos existem porque o modelo devolve no máximo 2.000 tokens por chamada: um áudio maior voltaria com o texto cortado.
+- O corte é por tempo, então uma palavra pode se perder na emenda entre duas partes.
+- Com `--simular`, o comando confere o arquivo e conta as partes, sem transcrever. O número de trechos só é conhecido depois da transcrição.
+- Os arquivos temporários são apagados no fim, mesmo com erro.
+- O `ffmpeg-static` é dependência de desenvolvimento. Se aparecer "ffmpeg não encontrado", rode `npm rebuild ffmpeg-static`.
+
+### Transcrição de áudio
+
+`services/service.transcricao.js` exporta `transcrever(buffer, nomeArquivo, mimeType)`, que devolve o texto do áudio. O áudio não é gravado em disco nem no banco. A função é usada pelo `npm run ingerir` (áudio e vídeo da base de referência) e pela rota `POST /transcrever` (gravação por voz na página inicial). Ela usa a mesma `IA_API_KEY` e `IA_API_URL` do chat, então o provedor precisa oferecer transcrição.
+
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `TRANSCRICAO_MODEL` | `gpt-4o-mini-transcribe` | Modelo de transcrição |
+| `TRANSCRICAO_IDIOMA` | `pt` | Idioma do áudio |
+| `TRANSCRICAO_TIMEOUT_MS` | `45000` | Prazo da transcrição, em milissegundos. Aumente para arquivos longos |
+
+O limite é de 25 MB por arquivo. Áudio vazio, grande demais ou de formato não aceito gera erro com `status` 400; falha ou demora da IA, com `status` 502.
 
 ### Material da base
 
@@ -198,6 +283,24 @@ Só entra material próprio, de domínio público ou com licença aberta. Regist
 | Arquivo | Fonte | Licença |
 |---|---|---|
 | `static/data.md` | Equipe Saúde em Linhas | Própria |
+
+## Exclusão automática dos relatos (prazo de 6 meses)
+
+A Política de Privacidade (`/privacidade`) diz que cada relato fica guardado por **6 meses** e depois é apagado. Para isso, a tabela `REGISTROS` tem a coluna `CRIADO_EM`, preenchida pelo próprio banco no momento do envio. Ela guarda **só a data, sem o horário** (minimização de dados). Relatos que já existiam antes da coluna receberam a data em que ela foi criada.
+
+```bash
+# Ver quantos relatos seriam apagados, sem apagar nada
+npm run limpar-relatos -- --simular
+
+# Apagar os relatos com mais de 6 meses
+npm run limpar-relatos
+```
+
+O comando usa o banco do `.env` (`DATABASE_URL_UNPOOLED` ou, sem ela, `DATABASE_URL`) e apaga os relatos com `CRIADO_EM` anterior a `CURRENT_DATE - INTERVAL '6 months'`. Um relato que completa 6 meses hoje ainda fica; ele sai na execução de amanhã. A saída mostra **só a quantidade** de relatos: o script nunca lê a coluna `CONTEUDO`. Se o banco estiver fora do ar, ele mostra o erro e termina com código 1 (desiste depois de 15 s sem conexão).
+
+**Quando roda sozinho:** todo dia às 03:00 (horário de Brasília), pelo GitHub Actions (`.github/workflows/limpar-relatos.yml`). O workflow usa o secret `DATABASE_URL` do repositório e só é agendado a partir da `main`. Para rodar na hora: aba **Actions → Limpar relatos antigos → Run workflow** (marque "Só contar, sem apagar" para simular).
+
+**Antes do primeiro uso**, rode `npm run db:migrate` para criar a coluna `CRIADO_EM` e o índice.
 
 ---
 
@@ -220,12 +323,23 @@ O GitHub roda `npm ci` + `npm test` em todo Pull Request para `develop` e `main`
 tests/
 ├── setup.js              # Define variáveis de ambiente falsas antes de cada arquivo
 ├── mocks/
+│   ├── consentimento.js  # Campos de aceite usados nos envios de teste
 │   ├── db.js             # Pool do PostgreSQL falso (pool.query é um jest.fn)
-│   └── ia.js             # fetch do chat completions + SDK da OpenAI falsos
+│   └── ia.js             # SDK da OpenAI falso (chat, embeddings, arquivos e transcrição)
+├── seguranca/            # Cabeçalhos, limites, erros e rotas removidas
 ├── paginas.test.js       # GET / e GET /api
+├── tema.test.js          # Modo claro/escuro: as três páginas e a lógica do tema.js
 ├── relato.test.js        # POST /relato: validação, análise, corte em 2000, IA falhando
-├── banco-fora.test.js    # Banco inacessível: o servidor continua respondendo
-└── ingerir.test.js       # npm run ingerir: divisão em trechos, tipos de arquivo, gravação
+├── robustez-ia.test.js   # IA com JSON quebrado, urgência inválida, links inseguros
+├── ia-timeout.test.js    # IA que não responde: SDK real contra um servidor local
+├── dados-pessoais.test.js # Aviso de e-mail, CPF e telefone no texto da carta
+├── banco-fora.test.js          # Banco inacessível: o servidor continua respondendo
+├── ingerir.test.js             # npm run ingerir: divisão em trechos, tipos de arquivo, gravação
+├── limpar-relatos.test.js      # npm run limpar-relatos: prazo de 6 meses, --simular, banco fora
+├── transcricao.test.js         # service.transcricao.js: formatos, tamanho, erros sanitizados
+├── transcricao-timeout.test.js # service.transcricao.js: baseURL e timeout contra servidor local
+├── audio.test.js               # POST /transcrever: 200/400/413/415/422/429/502, privacidade e UI
+└── audio-front.test.js         # main.js + audio.js: duplo clique, revogação, Nova Carta e envio
 ```
 
 Novos testes devem ficar em `tests/` com o nome terminando em `.test.js`.
@@ -261,14 +375,15 @@ expect(pool.query).toHaveBeenCalledWith(expect.stringMatching(/INSERT INTO REGIS
 
 | Função | O que faz |
 |---|---|
-| `ia.mockFetchIA()` | A IA responde `ia.analisePadrao` (JSON válido) |
-| `ia.mockFetchIA({ nivel_urgencia: 3 })` | Igual, sobrescrevendo campos |
-| `ia.mockFetchIAConteudo('texto bruto')` | A IA responde exatamente esse texto (ex.: JSON inválido) |
-| `ia.mockFetchIAFalha(500)` | A IA responde com erro HTTP |
-| `ia.mockFetchIAFalhaRede()` | O `fetch` rejeita (sem rede) |
-| `ia.openai.embeddings.create` / `files.create` / `responses.create` | `jest.fn` do SDK — use `mockResolvedValueOnce`, `mockRejectedValueOnce`, `toHaveBeenCalled` |
+| `ia.mockIA()` | A IA responde `ia.analisePadrao` (JSON válido) |
+| `ia.mockIA({ nivel_urgencia: 3 })` | Igual, sobrescrevendo campos |
+| `ia.mockIAConteudo('texto bruto')` | A IA responde exatamente esse texto (ex.: JSON inválido). Com mais de um argumento, responde um por tentativa |
+| `ia.mockIAFalha(500)` | A IA responde com erro HTTP |
+| `ia.mockIAFalhaRede()` | A chamada falha (sem rede) |
+| `ia.chat` | `jest.fn` da chamada do chat |
+| `ia.openai.embeddings.create` / `files.create` / `responses.create` / `audio.transcriptions.create` | `jest.fn` do SDK — use `mockResolvedValueOnce`, `mockRejectedValueOnce`, `toHaveBeenCalled` |
 
-Para inspecionar o que foi enviado à IA: `JSON.parse(global.fetch.mock.calls[0][1].body)`.
+Para inspecionar o que foi enviado à IA: `ia.chat.mock.calls[0][0]`.
 
 > Para testar com o pool **real** (sem mock do banco), não use o `jest.mock` do `service.db`: o `tests/setup.js` aponta o `DATABASE_URL` para um endereço que recusa conexão, como em `tests/banco-fora.test.js`.
 
@@ -280,7 +395,8 @@ O `POST /relato` aceita, por padrão, **5 requisições por minuto por IP**. Aci
 
 | Variável | Padrão | O que faz |
 |---|---|---|
-| `RATE_LIMIT_RELATO_MAX` | `5` | Máximo de requisições por janela. Valores não numéricos, zero ou negativos voltam ao padrão. |
+| `RATE_LIMIT_RELATO_MAX` | `5` | Máximo de requisições por janela no `POST /relato`. Valores não numéricos, zero ou negativos voltam ao padrão. |
+| `RATE_LIMIT_TRANSCREVER_MAX` | `3` | Máximo de requisições por janela no `POST /transcrever` (contagem separada do `/relato`). |
 | `RATE_LIMIT_JANELA_MS` | `60000` | Tamanho da janela, em milissegundos. Mesma regra de validação. |
 | `TRUST_PROXY` | vazio (desligado) | Número de proxies à frente do app (ex.: `1` atrás de um único proxy reverso). Só com ele o `X-Forwarded-For` é usado para descobrir o IP. Valores como `true`, `*` ou texto são ignorados (com um aviso no log). |
 | `RATE_LIMIT_ATIVO` | — | **Só para testes.** Com `NODE_ENV=test` o limite fica desligado, a menos que `RATE_LIMIT_ATIVO=true`. |
@@ -299,10 +415,10 @@ app.post('/transcrever', criarLimitador({ max: 3 }), capturarErros(...));
 
 O middleware `cabecalhosSeguranca()` (`middleware/middleware.seguranca.js`) é registrado antes do `express.static` para aplicar cabeçalhos de proteção tanto nas páginas e rotas da API quanto nos arquivos estáticos:
 
-- **`CSP_MODO`**: controla o modo da Content Security Policy. Por padrão (ausente ou qualquer valor diferente de `enforce`), opera em **`report-only`** (`Content-Security-Policy-Report-Only`), pois o front-end atual ainda possui handlers inline (`onclick`, `oninput`, `onmouseover`, `onmouseout`) que serão removidos na Branch 4. Após essa migração, defina `CSP_MODO=enforce` para ativar o bloqueio (`Content-Security-Policy`).
+- **`CSP_MODO`**: controla o modo da Content Security Policy. Por padrão ela **bloqueia** (`Content-Security-Policy`). Com `CSP_MODO=report-only`, só registra as violações no console do navegador (`Content-Security-Policy-Report-Only`), o que ajuda a investigar algo que parou de carregar.
 - **Diretivas da CSP e seus motivos**:
   - `default-src 'self'`: restringe por padrão qualquer tipo de recurso à própria origem.
-  - `script-src 'self' https://cdnjs.cloudflare.com`: permite apenas o script local (`/javascripts/main.js`) e a biblioteca de ícones Lucide carregada via CDNJS, bloqueando `<script>` inline e `eval`.
+  - `script-src 'self'`: permite apenas os scripts do próprio site (`/javascripts/`), bloqueando CDNs, `<script>` inline e `eval`.
   - `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`: permite os estilos locais (`/stylesheets/*.css`), a folha de estilos do Google Fonts e atributos `style="..."` usados no HTML e na renderização dinâmica do front-end.
   - `font-src 'self' https://fonts.gstatic.com`: permite o carregamento dos arquivos de fonte servidos pelo Google Fonts.
   - `img-src 'self' data:`: permite imagens/ícones locais (`/favicon.svg`) e SVGs/imagens em `data:`, bloqueando rastreadores externos.
@@ -312,7 +428,7 @@ O middleware `cabecalhosSeguranca()` (`middleware/middleware.seguranca.js`) é r
   - `base-uri 'self'`: impede injeção de `<base>` para sequestrar caminhos relativos.
   - `form-action 'self'`: impede envio de formulários para domínios terceiros.
   - `frame-ancestors 'none'`: impede que a aplicação seja embutida em `<iframe>` (proteção contra clickjacking).
-  - `script-src-attr 'none'`: proíbe execução de código em atributos de eventos HTML (`onclick` etc.), preparando o bloqueio definitivo após a Branch 4.
+  - `script-src-attr 'none'`: proíbe execução de código em atributos de eventos HTML (`onclick` etc.). Use `addEventListener`.
   - `upgrade-insecure-requests`: incluída **somente** com `NODE_ENV=production` para forçar upgrade de HTTP para HTTPS sem quebrar `http://localhost` em desenvolvimento/teste.
 - **Demais cabeçalhos**: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, remoção de `X-Powered-By`, `Strict-Transport-Security` apenas em `production` (`max-age=15552000`, 180 dias, sem `includeSubDomains` nem `preload`) e `Permissions-Policy: camera=(), geolocation=(), microphone=(self), payment=()` (bloqueia câmera, geolocalização e pagamentos, mantendo `microphone=(self)` liberado para a Branch 5).
 

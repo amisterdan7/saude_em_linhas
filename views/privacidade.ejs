@@ -4,15 +4,25 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title><%= title %></title>
+		<script src="/javascripts/tema.js"></script>
 		<link rel="stylesheet" href="/stylesheets/style.css" />
 		<link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml" />
 	</head>
 	<body>
 		<main class="main policy">
-			<p><a href="/">← Voltar para a carta</a></p>
+			<div class="policy-top">
+				<p><a href="/">← Voltar para a carta</a></p>
+				<button type="button" class="btn-tema" id="temaBtn" aria-label="Ativar modo claro">
+					<svg class="icon-sol" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="12" cy="12" r="4" />
+						<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+					</svg>
+					<svg class="icon-lua" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+					</svg>
+				</button>
+			</div>
 			<h1>Política de Privacidade</h1>
-			<p><span class="pending">Rascunho: os trechos marcados ainda precisam ser definidos antes de publicar.</span></p>
-
 			<p>Versão <%= versaoPolitica %>.</p>
 
 			<h2>Quem é responsável pelos dados</h2>
@@ -20,15 +30,17 @@
 				O Saúde em Linhas é um projeto acadêmico (Projeto Integrador, Senac).
 				Controlador: Grupo do curso técnico em Desenvolvimento.
 				Encarregado: Emerson Gabriel.
-				Contato para assuntos de privacidade: exemplo@gmail.com <span class="pending">[e-mail provisório: trocar por um e-mail real do grupo antes de publicar na main]</span>.
+				Contato para assuntos de privacidade:
+				<a href="mailto:saudeemlinhas@gmail.com">saudeemlinhas@gmail.com</a>.
 			</p>
 
 			<h2>O que tratamos</h2>
 			<ul>
 				<li>O texto da sua carta, <strong>por inteiro</strong> (até 2.000 caracteres). Ele pode conter informações sobre sua saúde, que a lei considera dados sensíveis.</li>
 				<li>Os primeiros 100 caracteres da resposta da inteligência artificial e o nível de urgência (1 a 3), ligados à carta.</li>
+				<li>A data do envio (só o dia, sem o horário) e a versão desta política que você aceitou, ligadas à carta.</li>
 				<li>O nome, a categoria e o nível de risco de emoções identificadas, guardados em uma lista separada, sem ligação com a carta.</li>
-				<li>Dados técnicos de conexão, como o endereço IP, que servidores e provedores recebem ao entregar a página.</li>
+				<li>O endereço IP, que a hospedagem recebe para entregar a página, como em qualquer site. Nós o usamos só na memória do servidor, por cerca de um minuto, para limitar envios repetidos. Não gravamos o IP no banco de dados nem nos nossos registros.</li>
 			</ul>
 			<p>
 				Não pedimos nome, e-mail nem cadastro. Isso não garante anonimato: o que você escrever
@@ -45,21 +57,21 @@
 			<h2>Com quem compartilhamos e envio para fora do Brasil</h2>
 			<ul>
 				<li>OpenAI, que recebe o texto da carta (para escrever a resposta e para buscar material de referência): empresa dos Estados Unidos; o texto é processado nos EUA. Segundo a política da OpenAI, o texto enviado pela API não é usado para treinar os modelos e pode ser guardado por até 30 dias, só para identificar abuso, e depois é apagado (<a href="https://openai.com/enterprise-privacy/" target="_blank" rel="noopener noreferrer">fonte</a>).</li>
-				<li>Banco de dados PostgreSQL hospedado na Neon, região de São Paulo, Brasil.</li>
-				<li>Hospedagem da aplicação: Vercel, região de São Paulo, Brasil.</li>
+				<li>Neon, que hospeda o banco de dados onde a carta fica guardada: servidores em Ohio, nos EUA.</li>
+				<li>Hospedagem da aplicação: Vercel, empresa dos Estados Unidos, em servidores nos EUA. A carta passa por eles, mas não fica guardada lá.</li>
 				<li>Google Fonts, que recebe dados de conexão (não o texto da carta) para carregar as fontes.</li>
 			</ul>
 			<p>
-				Esses serviços podem estar fora do Brasil. Por isso pedimos uma autorização separada
-				para o envio internacional (LGPD, art. 33, VIII).
+				Ou seja, a carta é processada e fica guardada nos Estados Unidos. Por isso pedimos uma
+				autorização separada para o envio internacional (LGPD, art. 33, VIII).
 			</p>
 
 			<h2>Por quanto tempo guardamos</h2>
 			<p>
-				6 meses. Depois disso, os dados são apagados.
-				<span class="pending">Aviso provisório: a rotina de exclusão automática ainda não está pronta; por enquanto
-				os registros ficam no banco até serem apagados manualmente.</span> A carta é salva mesmo
-				quando a resposta da inteligência artificial falha.
+				6 meses. Uma rotina automática roda todos os dias e apaga as cartas que passaram desse
+				prazo, junto com tudo o que está ligado a elas. A lista de emoções, que não tem ligação
+				com nenhuma carta, não é apagada. A carta é salva mesmo quando a resposta da inteligência
+				artificial falha.
 			</p>
 
 			<h2>Seus direitos</h2>
@@ -71,27 +83,30 @@
 			</p>
 			<p>
 				Como não há cadastro, para localizar sua carta precisaremos de informações como um
-				trecho do texto e a data aproximada do envio. Não guardamos a data junto da carta,
-				então pode não ser possível localizá-la.
+				trecho do texto e o dia aproximado do envio. Sem isso, pode não ser possível localizá-la.
 			</p>
 
 			<h2>Gravação por voz</h2>
 			<p>
-				O áudio serve só para a pessoa não precisar digitar: ele é transcrito na hora e o texto aparece no campo do relato, para a pessoa revisar antes de enviar. O áudio não é salvo no nosso servidor nem no banco de dados. A transcrição é feita pela OpenAI, que não guarda o áudio nem o usa para treinar seus modelos.
-				<span class="pending">[confirmar com o Pablo quando a branch dele estiver pronta]</span>
+				Se você usar a gravação por voz, o áudio serve só para você não precisar digitar: ele é transcrito na hora e o texto aparece no campo da carta, para você revisar antes de enviar. O áudio não é salvo no nosso servidor nem no banco de dados. A transcrição é feita pela OpenAI, que, segundo a própria empresa, não guarda o áudio nem o usa para treinar seus modelos (<a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener noreferrer">fonte, em inglês</a>).
 			</p>
 
-			<h2>Aceite guardado no seu navegador</h2>
+			<h2>Aceite e tema guardados no seu navegador</h2>
 			<p>
-				Seu aceite fica salvo apenas neste navegador, com a versão da política. Se a política
+				Seu aceite fica salvo neste navegador, com a versão da política, para você não precisar
+				marcar de novo. Ao enviar uma carta, a versão aceita também é salva junto dela. Se a política
 				mudar, pedimos de novo. O link "Revogar consentimento", no rodapé, apaga esse aceite,
 				mas não apaga cartas já enviadas. Para isso, use o contato acima.
+			</p>
+			<p>
+				Se você trocar entre o modo claro e o escuro, essa preferência também fica salva só neste
+				navegador. Ela não é enviada ao nosso servidor, e revogar o consentimento não a apaga.
 			</p>
 
 			<h2>Cookies e métricas</h2>
 			<p>
 				Não usamos Google Analytics nem cookies de rastreamento.
-				Contamos apenas o número de acessos ao site, de forma anônima. Não usamos cookies de rastreamento, não guardamos IP e não identificamos quem acessou.
+				Hoje não contamos acessos. Se passarmos a contar, será de forma anônima, e esta página será atualizada antes.
 			</p>
 
 			<h2>Em caso de crise</h2>

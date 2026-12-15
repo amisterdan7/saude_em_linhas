@@ -162,18 +162,39 @@ function updateSendState() {
 	const ok = allAccepted();
 	if (!sending) sendBtn.disabled = !ok;
 	$("sendHint").classList.toggle("hidden", ok);
-	// o botão do microfone (card do Pablo) segue a mesma regra
-	$("micSlot").inert = !ok;
+	// o botão do microfone (card do Pablo) segue a mesma regra e bloqueia durante o envio
+	$("micSlot").inert = !ok || sending;
+	if (!ok) $("micSlot").dispatchEvent(new CustomEvent("saude:audio-cancelar"));
 }
 
 // ── Dados que identificam alguém ──
+// Confere os dois dígitos verificadores, para não tratar qualquer número de 11 dígitos como CPF
+function isCpf(digits) {
+	if (/^(\d)\1{10}$/.test(digits)) return false;
+	return [9, 10].every((size) => {
+		let sum = 0;
+		for (let i = 0; i < size; i++) sum += Number(digits[i]) * (size + 1 - i);
+		return ((sum * 10) % 11) % 10 === Number(digits[size]);
+	});
+}
+
 function findPersonalData(text) {
 	const found = [];
 	if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text)) found.push("e-mail");
-	if (/(?<!\d)\d{3}\.\d{3}\.\d{3}-?\d{2}(?!\d)/.test(text) || /(?<!\d)\d{9}-\d{2}(?!\d)/.test(text))
+	const bareCpfs = (text.match(/(?<!\d)\d{11}(?!\d)/g) || []).filter(isCpf);
+	if (
+		/(?<!\d)\d{3}\.\d{3}\.\d{3}-?\d{2}(?!\d)/.test(text) ||
+		/(?<!\d)\d{9}-\d{2}(?!\d)/.test(text) ||
+		bareCpfs.length
+	)
 		found.push("CPF");
-	if (/(?<!\d)(\+?55\s?)?(\(\d{2}\)|\d{2})[\s-]?9?\d{4}[\s-]?\d{4}(?!\d)/.test(text))
-		found.push("telefone ou CPF sem pontuação");
+	// Celular: DDD + 9 + 8 dígitos. Fixo (10 dígitos): só com DDD entre parênteses ou hífen no
+	// meio, para não confundir com protocolos, matrículas e outros números comuns.
+	const mobile = /(?<!\d)(\+?55[\s-]?)?(\([1-9]{2}\)|[1-9]{2})[\s-]?9\s?\d{4}[\s-]?\d{4}(?!\d)/;
+	const landline = /(?<!\d)(\([1-9]{2}\)\s?[2-5]\d{3}[\s-]?\d{4}|[1-9]{2}[\s-]?[2-5]\d{3}-\d{4})(?!\d)/;
+	// Um CPF sem pontuação também pode ter cara de celular: não avisa duas vezes
+	const rest = bareCpfs.reduce((t, cpf) => t.replaceAll(cpf, ""), text);
+	if (mobile.test(rest) || landline.test(rest)) found.push("telefone");
 	return found;
 }
 
@@ -207,6 +228,8 @@ function setSending(value) {
 	sendBtn.setAttribute("aria-disabled", String(value));
 	input.readOnly = value;
 	$("sendLabel").textContent = value ? "ANALISANDO…" : "ENVIAR CARTA";
+	if (value) $("micSlot").dispatchEvent(new CustomEvent("saude:audio-cancelar"));
+	updateSendState();
 }
 
 class UserError extends Error {
@@ -471,6 +494,7 @@ function handleReset() {
 	currentLetter = "";
 	input.value = "";
 	warnedText = null;
+	$("micSlot").dispatchEvent(new CustomEvent("saude:audio-cancelar"));
 	loadConsent();
 	updateCounter();
 	clearFormError();

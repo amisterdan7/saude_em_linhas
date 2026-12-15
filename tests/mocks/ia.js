@@ -1,15 +1,17 @@
-// Mocks da IA: o fetch usado no chat completions (controllers/controller.ai.js)
-// e o SDK da OpenAI usado no RAG (services/service.openai.js).
+// Mock da IA: o SDK da OpenAI, usado no chat e no RAG (services/service.openai.js).
 //
 // Uso num teste:
 //   jest.mock('openai', () => require('./mocks/ia').OpenAIMock);
 //   const ia = require('./mocks/ia');
 //   beforeEach(() => ia.resetarIaMock());
-//   ia.mockFetchIA();                    // IA responde a análise padrão
-//   ia.mockFetchIA({ nivel_urgencia: 3 }); // sobrescreve campos da análise
-//   ia.mockFetchIAFalha(500);            // IA responde com erro HTTP
-//   ia.mockFetchIAFalhaRede();           // fetch rejeita (sem rede)
+//   ia.mockIA();                       // IA responde a análise padrão
+//   ia.mockIA({ nivel_urgencia: 3 });  // sobrescreve campos da análise
+//   ia.mockIAConteudo('{quebrado', '{"conselho":"Olá"}'); // uma resposta por tentativa
+//   ia.mockIAFalha(500);               // IA responde com erro HTTP
+//   ia.mockIAFalhaRede();              // sem rede
+//   ia.chat                            // jest.fn da chamada do chat
 //   ia.openai.responses.create.mockResolvedValueOnce({ output_text: '...' });
+//   ia.openai.audio.transcriptions.create.mockResolvedValueOnce({ text: '...' });
 
 const analisePadrao = {
   conselho: 'Olá,\nObrigado por compartilhar.\nAtenciosamente,\nSistema de Apoio Emocional',
@@ -25,9 +27,11 @@ const DIMENSOES = 1536;
 const vetorFalso = () => new Array(DIMENSOES).fill(0.01);
 
 const openai = {
+  chat: { completions: { create: jest.fn() } },
   embeddings: { create: jest.fn() },
   files: { create: jest.fn() },
   responses: { create: jest.fn() },
+  audio: { transcriptions: { create: jest.fn() } },
 };
 
 // `new OpenAI(...)` devolve sempre a mesma instância mockada.
@@ -37,40 +41,32 @@ function OpenAIMock() {
 OpenAIMock.default = OpenAIMock;
 OpenAIMock.OpenAI = OpenAIMock;
 
-// ── fetch (chat completions) ───────────────────────────────────────────────
+// ── chat completions ───────────────────────────────────────────────────────
+const chat = openai.chat.completions.create;
+
 function respostaChat(conteudo) {
-  return {
-    ok: true,
-    status: 200,
-    json: async () => ({ choices: [{ message: { content: conteudo }, finish_reason: 'stop' }] }),
-    text: async () => conteudo,
-  };
+  return { choices: [{ message: { content: conteudo }, finish_reason: 'stop' }] };
 }
 
-function mockFetchIA(sobrescrever = {}) {
-  const dados = { ...analisePadrao, ...sobrescrever };
-  global.fetch = jest.fn().mockResolvedValue(respostaChat(JSON.stringify(dados)));
-  return global.fetch;
+function mockIA(sobrescrever = {}) {
+  mockIAConteudo(JSON.stringify({ ...analisePadrao, ...sobrescrever }));
 }
 
-function mockFetchIAConteudo(conteudoBruto) {
-  global.fetch = jest.fn().mockResolvedValue(respostaChat(conteudoBruto));
-  return global.fetch;
+// Um conteúdo por tentativa; o último se repete nas chamadas seguintes.
+function mockIAConteudo(...conteudos) {
+  chat.mockReset();
+  for (const c of conteudos.slice(0, -1)) chat.mockResolvedValueOnce(respostaChat(c));
+  chat.mockResolvedValue(respostaChat(conteudos.at(-1)));
 }
 
-function mockFetchIAFalha(status = 500, corpo = 'erro interno') {
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: false,
-    status,
-    json: async () => ({ error: { message: corpo } }),
-    text: async () => corpo,
-  });
-  return global.fetch;
+function mockIAFalha(status = 500, corpo = 'erro interno') {
+  chat.mockReset();
+  chat.mockRejectedValue(Object.assign(new Error(`${status} ${corpo}`), { status }));
 }
 
-function mockFetchIAFalhaRede(mensagem = 'fetch failed') {
-  global.fetch = jest.fn().mockRejectedValue(new Error(mensagem));
-  return global.fetch;
+function mockIAFalhaRede(mensagem = 'Connection error.') {
+  chat.mockReset();
+  chat.mockRejectedValue(new Error(mensagem));
 }
 
 function resetarIaMock() {
@@ -82,7 +78,9 @@ function resetarIaMock() {
   openai.files.create.mockResolvedValue({ id: 'file-teste' });
   openai.responses.create.mockReset();
   openai.responses.create.mockResolvedValue({ output_text: 'Carta de apoio de teste' });
-  mockFetchIA();
+  openai.audio.transcriptions.create.mockReset();
+  openai.audio.transcriptions.create.mockResolvedValue({ text: 'Texto transcrito de teste' });
+  mockIA();
 }
 
 resetarIaMock();
@@ -91,9 +89,10 @@ module.exports = {
   analisePadrao,
   openai,
   OpenAIMock,
-  mockFetchIA,
-  mockFetchIAConteudo,
-  mockFetchIAFalha,
-  mockFetchIAFalhaRede,
+  chat,
+  mockIA,
+  mockIAConteudo,
+  mockIAFalha,
+  mockIAFalhaRede,
   resetarIaMock,
 };

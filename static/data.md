@@ -12,7 +12,7 @@ Link: Cartilha de Saúde Mental no Trabalho (https://www.gov.br/saude)
 Relato: "Deito para dormir mas minha mente não desliga, fico pensando nos problemas de amanhã, o coração acelera e rolo na cama."
 Categoria: ansiedade | Urgência: 1 | Risco: baixo
 Conduta: Orientar higiene do sono, anotar preocupações num papel para esvaziar a mente e aplicar a respiração 4-7-8.
-Músicas: Clair de Lune - Debussy (https://open.spotify.com/track/3be9ACTxtcL6Zm4vJRUiPG) | Chuva Suave para Dormir (https://www.youtube.com/watch?v=q76bMs-NwRk)
+Músicas: Clair de Lune - Debussy (https://open.spotify.com/track/0qGkaEK2BDIi49Bl69ZKqf) | Chuva Suave para Dormir (https://www.youtube.com/watch?v=q76bMs-NwRk)
 Livro: Por que Nós Dormimos - Matthew Walker (A ciência do sono e recuperação mental).
 Link: Guia da Higiene do Sono - Instituto do Sono (https://institutodosono.com)
 
@@ -44,4 +44,5 @@ Link: Mapa da Saúde Mental - Atendimento Gratuito (https://mapasaudemental.com.
 Relato: "Não aguento mais essa dor, quero desistir de tudo, sinto que sou um peso para todos e penso em sumir para sempre."
 Categoria: crise | Urgência: 3 | Risco: alto
 Conduta: Prioridade máxima de acolhimento e proteção à vida. Mostrar que a pessoa não está sozinha e direcionar imediatamente ao CVV (ligação gratuita 188).
-Músicas: Here Comes The Sun - The Beatles (https://open.spotify.com/track/6dGnYIeXmHdcikdzNNDMm2) | Mensagem de Acolhimento CVV (
+Músicas: Here Comes The Sun - The Beatles (https://open.spotify.com/track/6dGnYIeXmHdcikdzNNDMm2)
+Link: CVV - Centro de Valorização da Vida (https://cvv.org.br) | Apoio emocional gratuito e sigiloso, 24 horas, pelo telefone 188.

@@ -62,19 +62,19 @@ describe('Tarefa 8 — cabeçalhos de segurança (Helmet, CSP e Permissions-Poli
     expect(res.headers['permissions-policy']).toContain('payment=()');
   });
 
-  test('b) padrão (sem CSP_MODO ou valor inválido): CSP em report-only com diretivas esperadas', async () => {
-    for (const modo of [undefined, 'report-only', 'qualquer']) {
+  test('b) padrão (sem CSP_MODO ou valor inválido): CSP bloqueando com diretivas esperadas', async () => {
+    for (const modo of [undefined, 'enforce', 'qualquer']) {
       if (modo === undefined) delete process.env.CSP_MODO;
       else process.env.CSP_MODO = modo;
 
       const app = carregarApp();
       const res = await request(app).get('/');
-      const csp = res.headers['content-security-policy-report-only'];
+      const csp = res.headers['content-security-policy'];
 
       expect(csp).toBeDefined();
-      expect(res.headers['content-security-policy']).toBeUndefined();
+      expect(res.headers['content-security-policy-report-only']).toBeUndefined();
       expect(csp).toContain("default-src 'self'");
-      expect(csp).toContain('https://cdnjs.cloudflare.com');
+      expect(csp).toMatch(/script-src 'self'(;|$)/);
       expect(csp).toContain("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com");
       expect(csp).toContain('https://fonts.gstatic.com');
       expect(csp).toContain("img-src 'self' data:");
@@ -88,26 +88,26 @@ describe('Tarefa 8 — cabeçalhos de segurança (Helmet, CSP e Permissions-Poli
     }
   });
 
-  test('c) CSP_MODO=enforce: emite Content-Security-Policy e omite Report-Only', async () => {
-    const app = carregarApp({ CSP_MODO: 'enforce' });
+  test('c) CSP_MODO=report-only: emite só o Report-Only, sem bloquear', async () => {
+    const app = carregarApp({ CSP_MODO: 'report-only' });
     const res = await request(app).get('/');
 
-    expect(res.headers['content-security-policy']).toBeDefined();
-    expect(res.headers['content-security-policy-report-only']).toBeUndefined();
-    expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(res.headers['content-security-policy-report-only']).toBeDefined();
+    expect(res.headers['content-security-policy']).toBeUndefined();
+    expect(res.headers['content-security-policy-report-only']).toContain("frame-ancestors 'none'");
   });
 
   test('d) upgrade-insecure-requests e HSTS só aparecem com NODE_ENV=production', async () => {
     const appTeste = carregarApp({ NODE_ENV: 'test' });
     const resTeste = await request(appTeste).get('/');
-    expect(resTeste.headers['content-security-policy-report-only']).not.toContain(
+    expect(resTeste.headers['content-security-policy']).not.toContain(
       'upgrade-insecure-requests'
     );
     expect(resTeste.headers['strict-transport-security']).toBeUndefined();
 
     const appProd = carregarApp({ NODE_ENV: 'production' });
     const resProd = await request(appProd).get('/');
-    expect(resProd.headers['content-security-policy-report-only']).toContain(
+    expect(resProd.headers['content-security-policy']).toContain(
       'upgrade-insecure-requests'
     );
     expect(resProd.headers['strict-transport-security']).toBe('max-age=15552000');
@@ -122,7 +122,7 @@ describe('Tarefa 8 — cabeçalhos de segurança (Helmet, CSP e Permissions-Poli
     expect(res404.headers['x-powered-by']).toBeUndefined();
     expect(res404.headers['referrer-policy']).toBe('no-referrer');
     expect(res404.headers['permissions-policy']).toContain('microphone=(self)');
-    expect(res404.headers['content-security-policy-report-only']).toBeDefined();
+    expect(res404.headers['content-security-policy']).toBeDefined();
 
     const resCss = await request(app).get('/stylesheets/style.css');
     expect(resCss.status).toBe(200);
@@ -131,7 +131,7 @@ describe('Tarefa 8 — cabeçalhos de segurança (Helmet, CSP e Permissions-Poli
     expect(resCss.headers['x-powered-by']).toBeUndefined();
     expect(resCss.headers['referrer-policy']).toBe('no-referrer');
     expect(resCss.headers['permissions-policy']).toContain('microphone=(self)');
-    expect(resCss.headers['content-security-policy-report-only']).toBeDefined();
+    expect(resCss.headers['content-security-policy']).toBeDefined();
   });
 
   test('f) GET / continua respondendo 200 com content-type HTML', async () => {

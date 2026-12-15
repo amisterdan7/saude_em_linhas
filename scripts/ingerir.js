@@ -5,12 +5,15 @@
 //   npm run ingerir -- static/data.md --categoria "Protocolos" --fonte "Equipe Saúde em Linhas" --licenca "Própria"
 //   npm run ingerir -- static/data.md --simular
 //
+// Áudio e vídeo são convertidos em partes pelo ffmpeg e transcritos antes de virar trechos.
 // Cada arquivo vira trechos (por título "##" ou, sem títulos, por tamanho), cada trecho
 // ganha um embedding e é gravado com o nome do arquivo na coluna origem. Reprocessar o
 // mesmo arquivo substitui os trechos antigos dele.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { parseArgs } = require('util');
+const { execFile } = require('child_process');
+const { parseArgs, promisify } = require('util');
 
 const TAMANHO_TRECHO = 800;
 const SOBREPOSICAO = 150;
@@ -18,6 +21,11 @@ const SOBREPOSICAO = 150;
 const TAMANHO_MAXIMO_SECAO = 4000;
 const LOTE_EMBEDDINGS = 100;
 const CATEGORIA_PADRAO = 'Base de referência';
+// O modelo de transcrição devolve no máximo 2.000 tokens por chamada: um áudio longo voltaria
+// com o texto cortado, sem erro. Cada parte de 5 minutos fica com ~2 MB (o limite é 25 MB).
+const SEGUNDOS_POR_PARTE = 300;
+// Sobra do corte com menos de ~0,5 s: não tem fala, e a API recusa áudio curto demais.
+const TAMANHO_MINIMO_PARTE = 3000;
 
 const EXTENSOES = {
   texto: ['.md', '.txt'],
@@ -93,11 +101,49 @@ function dividirEmTrechos(texto) {
   return trechos;
 }
 
-async function obterTexto(caminho, tipo) {
-  if (tipo === 'texto') return fs.readFileSync(caminho, 'utf-8');
-  throw new Error(
-    `Arquivos de ${tipo} ainda não são aceitos: a transcrição depende de services/service.transcricao.js (Branch 5).`
-  );
+// Extrai o som de um áudio ou vídeo e grava na pasta em partes .mp3. Devolve os caminhos, em ordem.
+async function dividirEmPartes(caminho, pasta) {
+  const ffmpeg = require('ffmpeg-static');
+  try {
+    await promisify(execFile)(ffmpeg, [
+      '-nostdin', '-v', 'error', '-i', caminho,
+      '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-b:a', '48k',
+      '-f', 'segment', '-segment_time', String(SEGUNDOS_POR_PARTE),
+      path.join(pasta, 'parte%04d.mp3'),
+    ]);
+  } catch (err) {
+    if (!ffmpeg || err.code === 'ENOENT') {
+      throw new Error('ffmpeg não encontrado. Rode "npm install" de novo ou "npm rebuild ffmpeg-static".');
+    }
+    if (/matches no streams/.test(err.stderr)) throw new Error(`${path.basename(caminho)} não tem som.`);
+    throw new Error(`Não foi possível ler ${path.basename(caminho)}: o arquivo parece corrompido.`);
+  }
+
+  const partes = fs.readdirSync(pasta).sort()
+    .map(nome => path.join(pasta, nome))
+    .filter(parte => fs.statSync(parte).size >= TAMANHO_MINIMO_PARTE);
+  if (partes.length === 0) throw new Error(`O som de ${path.basename(caminho)} é curto demais.`);
+  return partes;
+}
+
+// Chama usar(partes) e apaga os arquivos temporários no fim, mesmo com erro
+async function comPartes(caminho, usar) {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ingerir-partes-'));
+  try {
+    return await usar(await dividirEmPartes(caminho, pasta));
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+}
+
+async function transcreverPartes(partes) {
+  const { transcrever } = require('../services/service.transcricao');
+  const textos = [];
+  for (const [i, parte] of partes.entries()) {
+    console.log(`Transcrevendo parte ${i + 1} de ${partes.length}...`);
+    textos.push(await transcrever(fs.readFileSync(parte), path.basename(parte), 'audio/mpeg'));
+  }
+  return textos.join('\n');
 }
 
 async function gerarEmbeddingsEmLotes(textos) {
@@ -148,7 +194,15 @@ async function ingerirArquivo(caminho, opcoes = {}) {
   }
 
   const origem = path.basename(absoluto);
-  const texto = await obterTexto(absoluto, tipo);
+
+  // Sem chamar a OpenAI não há texto para contar: a simulação confere o arquivo e conta as partes.
+  if (simular && tipo !== 'texto') {
+    return { origem, tipo, partes: await comPartes(absoluto, partes => partes.length), simulado: true };
+  }
+
+  const texto = tipo === 'texto'
+    ? fs.readFileSync(absoluto, 'utf-8')
+    : await comPartes(absoluto, transcreverPartes);
   const trechos = dividirEmTrechos(texto);
   if (trechos.length === 0) throw new Error(`Nenhum texto aproveitável em ${origem}.`);
 
@@ -196,7 +250,9 @@ async function main(argv = process.argv.slice(2)) {
   const { caminho, ...opcoes } = lerArgumentos(argv);
   const r = await ingerirArquivo(caminho, opcoes);
 
-  if (r.simulado) {
+  if (r.partes) {
+    console.log(`[simulação] ${r.origem}: ${r.partes} parte(s) de até ${SEGUNDOS_POR_PARTE / 60} minutos seriam transcritas. O número de trechos depende da transcrição. Nada foi enviado à OpenAI nem ao banco.`);
+  } else if (r.simulado) {
     console.log(`[simulação] ${r.origem}: ${r.trechos} trecho(s) seriam gravados. Nada foi enviado à OpenAI nem ao banco.`);
   } else {
     console.log(`✓ ${r.origem}: ${r.trechos} trecho(s) gravados, ${r.removidos} antigo(s) substituído(s).`);

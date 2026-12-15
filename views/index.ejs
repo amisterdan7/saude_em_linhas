@@ -4,6 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title><%= title %></title>
+		<script src="/javascripts/tema.js"></script>
 		<link rel="stylesheet" href="/stylesheets/style.css" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link
@@ -61,6 +62,15 @@
 				</svg>
 				<span>Sem nome nem cadastro</span>
 			</div>
+			<button type="button" class="btn-tema" id="temaBtn" aria-label="Ativar modo claro">
+				<svg class="icon-sol" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<circle cx="12" cy="12" r="4" />
+					<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+				</svg>
+				<svg class="icon-lua" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+				</svg>
+			</button>
 		</nav>
 
 		<!-- ── MAIN ── -->
@@ -174,34 +184,8 @@
 						></textarea>
 					</div>
 
-					<!-- Consentimento (LGPD) -->
-					<fieldset class="consent" id="consentBlock" data-versao="<%= versaoPolitica %>">
-						<legend>Antes de enviar</legend>
-						<ul>
-							<li><strong>O que coletamos:</strong> o texto da sua carta, que pode revelar informações sobre sua saúde.</li>
-							<li><strong>Para quê:</strong> gerar a resposta de apoio e guardar o registro para análise do projeto.</li>
-							<li><strong>Para onde vai:</strong> o texto é enviado à OpenAI, <strong>fora do Brasil</strong> (LGPD, art. 33).</li>
-							<li><strong>Áudio:</strong> se houver gravação por voz, o áudio é descartado após virar texto.</li>
-							<li><strong>Tempo de guarda:</strong> a carta e a análise (emoção, categoria e urgência) são salvas por inteiro por 6 meses, depois são apagadas.</li>
-							<li><strong>Seus direitos (art. 18):</strong> pedir acesso, correção ou exclusão e revogar o consentimento.</li>
-						</ul>
-						<label class="consent-item">
-							<input type="checkbox" id="consentData" />
-							<span>Autorizo o armazenamento e a análise da minha carta, inclusive de informações sobre minha saúde.</span>
-						</label>
-						<label class="consent-item">
-							<input type="checkbox" id="consentTransfer" />
-							<span>Autorizo o envio da minha carta para <strong>fora do Brasil</strong>.</span>
-						</label>
-						<label class="consent-item">
-							<input type="checkbox" id="consentPolicy" />
-							<span>Li e concordo com a Política de Privacidade.</span>
-						</label>
-						<p><a href="/privacidade" target="_blank" rel="noopener">Ler a Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a></p>
-					</fieldset>
-
 					<p class="form-error hidden" id="formError" role="alert"></p>
-					<p class="send-hint" id="sendHint">Marque as três caixas para liberar o envio.</p>
+					<p class="send-hint" id="sendHint">Para liberar o envio e a gravação, marque as três caixas em <a href="#consentBlock">Como tratamos seus dados</a>, mais abaixo.</p>
 
 					<!-- Bottom bar -->
 					<div class="letter-bottom">
@@ -210,8 +194,30 @@
 							<div class="counter-dots" id="dots" aria-hidden="true"></div>
 						</div>
 						<div class="letter-actions">
-							<!-- Espaço reservado para o botão de microfone (card do Pablo) -->
-							<div class="mic-slot" id="micSlot"></div>
+							<!-- Gravação por voz (public/javascripts/audio.js). Some sozinho se o navegador não suportar. -->
+							<div class="mic-slot hidden" id="micSlot">
+								<button type="button" class="mic-btn" id="micStart" aria-label="Gravar áudio em vez de escrever" title="Gravar áudio">
+									<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+										<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+										<path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+										<line x1="12" x2="12" y1="19" y2="22" />
+									</svg>
+								</button>
+								<div class="mic-recording hidden" id="micRecording">
+									<span class="mic-dot" aria-hidden="true"></span>
+									<span class="mic-timer" id="micTimer" aria-hidden="true">00:00 / 03:00</span>
+									<button type="button" class="mic-btn mic-stop" id="micStop" aria-label="Parar gravação">
+										<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor"><rect width="12" height="12" x="6" y="6" rx="2" /></svg>
+									</button>
+								</div>
+								<div class="mic-review hidden" id="micReview">
+									<button type="button" class="mic-chip" id="micPlay" aria-label="Ouvir gravação">OUVIR</button>
+									<button type="button" class="mic-chip" id="micRedo" aria-label="Apagar e gravar de novo">REGRAVAR</button>
+									<button type="button" class="mic-chip mic-chip-main" id="micSend" aria-label="Transformar gravação em texto">
+										<span id="micSendLabel">TRANSCREVER</span>
+									</button>
+								</div>
+							</div>
 							<button type="button" class="btn-send" id="sendBtn" aria-describedby="sendHint" disabled>
 								<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 									<path d="m22 2-7 20-4-9-9-4Z" />
@@ -221,6 +227,9 @@
 							</button>
 						</div>
 					</div>
+					<p class="mic-note hidden" id="micNote">Seu áudio é transformado em texto e descartado. Ele não é salvo.</p>
+					<p class="mic-message hidden" id="micMessage"></p>
+					<p class="sr-only" id="micStatus" role="status"></p>
 				</div>
 			</div>
 
@@ -371,6 +380,32 @@
 				</div>
 			</div>
 
+			<!-- ── COMO TRATAMOS SEUS DADOS (consentimento LGPD), depois de "Como analisamos sua carta" ── -->
+			<fieldset class="consent consent-section" id="consentBlock" data-versao="<%= versaoPolitica %>">
+				<legend>Como tratamos seus dados</legend>
+				<ul>
+					<li><strong>O que coletamos:</strong> o texto da sua carta, que pode revelar informações sobre sua saúde.</li>
+					<li><strong>Para quê:</strong> gerar a resposta de apoio e guardar o registro para análise do projeto.</li>
+					<li><strong>Para onde vai:</strong> o texto é enviado à OpenAI e fica guardado no nosso banco de dados, os dois nos Estados Unidos, <strong>fora do Brasil</strong> (LGPD, art. 33).</li>
+					<li><strong>Áudio:</strong> se houver gravação por voz, o áudio é descartado após virar texto.</li>
+					<li><strong>Tempo de guarda:</strong> a carta inteira, o início da resposta e o nível de urgência ficam salvos por 6 meses e depois são apagados.</li>
+					<li><strong>Seus direitos (art. 18):</strong> pedir acesso, correção ou exclusão e revogar o consentimento.</li>
+				</ul>
+				<label class="consent-item">
+					<input type="checkbox" id="consentData" />
+					<span>Autorizo o armazenamento e a análise da minha carta, inclusive de informações sobre minha saúde.</span>
+				</label>
+				<label class="consent-item">
+					<input type="checkbox" id="consentTransfer" />
+					<span>Autorizo o envio e o armazenamento da minha carta <strong>fora do Brasil</strong>.</span>
+				</label>
+				<label class="consent-item">
+					<input type="checkbox" id="consentPolicy" />
+					<span>Li e concordo com a Política de Privacidade.</span>
+				</label>
+				<p><a href="/privacidade" target="_blank" rel="noopener">Ler a Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a></p>
+			</fieldset>
+
 			<!-- ── FOOTER ── -->
 			<footer class="footer">
 				<a class="footer-pill" href="tel:188">
@@ -401,5 +436,6 @@
 		</main>
 
 		<script src="/javascripts/main.js"></script>
+		<script src="/javascripts/audio.js"></script>
 	</body>
 </html>

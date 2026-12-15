@@ -11,21 +11,20 @@ O **Saúde em Linhas** é uma aplicação web de acolhimento emocional voltada a
 | Tecnologia | Versão declarada no `package.json` | Uso no projeto |
 |---|---:|---|
 | Node.js | Aplicação JavaScript executada por Node | Runtime do servidor |
-| Express | `~4.16.1` | Servidor HTTP, middlewares e rotas |
-| EJS | `~2.6.1` | Renderização das páginas |
+| Express | `^4.22.3` | Servidor HTTP, middlewares e rotas |
+| EJS | `^3.1.10` | Renderização das páginas |
 | PostgreSQL | Integrado pelo `pg` | Persistência dos relatos, emoções e recursos |
 | `pg` | `^8.22.0` | Pool e consultas SQL |
 | Neon PostgreSQL | Variável `DATABASE_URL` | Hospedagem PostgreSQL externa |
 | `pgvector` | Extensão `vector` criada por SQL | Armazenamento e busca vetorial com vetores de 1536 dimensões |
-| OpenAI SDK | `^7.59.0` | Upload de arquivos, embeddings e Responses API |
+| OpenAI SDK | `^7.59.0` | Chat completions, embeddings e upload de arquivos |
 | API compatível com OpenAI | Configurável por `IA_API_URL` | Chat completions usado pela análise de relatos |
 | `dotenv` | `^17.4.2` | Carregamento de `.env.local` e `.env` |
 | `nodemon` | `^3.1.14` | Reinício automático em desenvolvimento |
-| `cookie-parser` | `~1.4.4` | Dependência disponível no projeto |
+| `helmet` | `^8.3.0` | Cabeçalhos de segurança e CSP |
+| `express-rate-limit` | `^8.7.5` | Limite de requisições por IP |
 | `debug` | `~2.6.9` | Mensagens de depuração do servidor |
-| `morgan` | `~1.9.1` | Dependência disponível no projeto |
-| `http-errors` | `~1.6.3` | Dependência disponível no projeto |
-| `serve-favicon` | `~1.0.1` | Dependência disponível no projeto |
+| `jest` e `supertest` | `^29.7.0` e `^7.3.2` | Testes automatizados |
 | `@neon/config` | `^1.9.1` | Dependência declarada |
 | `@neon/env` | `^1.6.2` | Dependência declarada |
 
@@ -35,7 +34,8 @@ O **Saúde em Linhas** é uma aplicação web de acolhimento emocional voltada a
 - **`pgvector`:** extensão `vector` usada pela tabela `recursos_apoio`.
 - **API de IA compatível com OpenAI:**
   - por padrão, o controller usa `https://api.openai.com/v1/chat/completions`;
-  - o serviço OpenAI usa o SDK para embeddings, upload de arquivo e Responses API;
+  - o serviço OpenAI usa o SDK para o chat, os embeddings e o upload de arquivo;
+  - o serviço de transcrição usa o SDK com a mesma chave e o mesmo endereço; é usado pela rota `POST /transcrever` (gravação por voz) e pelo `npm run ingerir` (áudio e vídeo);
   - os modelos podem ser configurados pelas variáveis de ambiente correspondentes.
 
 ## 2. Estrutura de Pastas e Arquitetura
@@ -46,29 +46,42 @@ saude_em_linhas/
 ├── bin/
 │   └── www.js             # Criação e inicialização do servidor HTTP
 ├── routes/
-│   └── index.js           # Rotas GET / e /api
+│   └── index.js           # Rotas GET /, /privacidade e /api
 ├── controllers/
 │   ├── controller.ai.js   # Fluxo de análise de relatos com IA/RAG
+│   ├── controller.audio.js # POST /transcrever: áudio em memória → texto para a caixa da carta
 │   └── controller.report.js # Validação do relato e persistência relacionada
+├── middleware/            # Erros, limite de requisições e cabeçalhos de segurança
 ├── services/
 │   ├── service.db.js      # Pool PostgreSQL principal
-│   └── service.openai.js  # Embeddings, upload/chunks e busca vetorial/RAG
+│   ├── service.policy.js  # Versão atual da Política de Privacidade
+│   ├── service.openai.js  # Chat, embeddings, upload/chunks e busca vetorial/RAG
+│   └── service.transcricao.js # Transforma áudio em texto (usado por /transcrever e pelo ingerir)
 ├── db/
 │   ├── database.js        # Criação da extensão/tabela de recursos e seed inicial
 │   └── migrate.js         # Migração das tabelas REGISTROS e EMOCAO
 ├── views/
 │   ├── index.ejs          # Página principal com formulário e área de resposta
+│   ├── privacidade.ejs    # Política de Privacidade
 │   └── error.ejs          # Template de erro do Express
+├── scripts/
+│   ├── ingerir.js         # npm run ingerir: carga da base de referência
+│   └── limpar-relatos.js  # npm run limpar-relatos: prazo de 6 meses
+├── tests/                 # Testes com Jest e Supertest
 ├── static/
 │   └── data.md            # Base de conhecimento usada no pipeline RAG
 ├── public/
 │   ├── javascripts/main.js # Interação da página e fallback local
+│   ├── javascripts/tema.js # Modo claro/escuro
 │   ├── stylesheets/        # Estilos da interface
 │   ├── images/icons/       # Ícones estáticos
 │   └── favicon.svg         # Favicon servido pelo Express
 ├── .github/
 │   └── workflows/
-│       └── dependency-review.yml
+│       ├── dependency-review.yml
+│       ├── limpar-relatos.yml
+│       ├── njsscan.yml
+│       └── testes.yml
 ├── .env.example           # Modelo das variáveis necessárias
 └── package.json
 ```
@@ -94,21 +107,29 @@ A aplicação segue uma separação em camadas:
 5. `GET /` renderiza `views/index.ejs` com os valores iniciais `erro: null` e `resultado: null`.
 6. `views/index.ejs` apresenta o formulário de carta e carrega `public/javascripts/main.js`.
 
+#### Tema claro e escuro
+
+1. As três páginas (`index`, `privacidade` e `error`) carregam `public/javascripts/tema.js` no `<head>`, antes do CSS.
+2. O script lê a chave `tema` do `localStorage`. Se estiver vazia, inválida ou bloqueada, usa `prefers-color-scheme`.
+3. O resultado vai para o atributo `data-tema` do `<html>`. Em `style.css`, `:root` define o tema escuro e `:root[data-tema="claro"]` troca os valores das variáveis.
+4. O botão `#temaBtn` alterna o tema, salva a escolha e atualiza o `aria-label`. Outras abas abertas acompanham a troca.
+5. A preferência fica só no navegador: não é enviada ao servidor.
+
 #### Envio de um relato
 
-1. O JavaScript limita o texto no navegador a 1000 caracteres e habilita o botão apenas quando existe conteúdo.
-2. `handleSend()` realiza `POST /relato` com JSON `{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v1" }`.
+1. O JavaScript limita o texto no navegador a 2000 caracteres e só libera o botão com as três caixas de consentimento marcadas.
+2. `handleSend()` realiza `POST /relato` com JSON `{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v2" }`.
 3. `app.js` encaminha a requisição ao controller `enviarRelato`.
 4. `controller.report.js` exige pelo menos 10 caracteres após remover espaços das extremidades.
 5. O texto é recortado para no máximo 2000 caracteres.
 6. Banco e IA são acionados em paralelo com `Promise.allSettled`:
-   - uma inserção em `REGISTROS`;
+   - uma inserção em `REGISTROS`, com a versão da política aceita;
    - `analisarRelato(textoLimpo)`.
-7. Se a IA falhar, a API responde HTTP `502` com `{ "erro": "Erro ao consultar a IA." }`.
-8. Se a IA retornar, o controller atualiza o registro com análise e urgência e faz o upsert de uma emoção por nome.
+7. Se a IA não responder (timeout de 30 segundos, erro HTTP ou rede), a API responde HTTP `502` com `{ "erro": "Erro ao consultar a IA." }`.
+8. Se a IA responder algo inválido, o servidor tenta de novo uma vez e, se falhar, devolve uma carta padrão, que não é gravada como análise. Se a resposta for válida, o controller atualiza o registro com análise e urgência e faz o upsert de uma emoção por nome.
 9. Em caso de falha apenas no banco de relato, a resposta da IA ainda é enviada ao cliente.
 10. O front-end usa os dados retornados para exibir cartão de emoção, carta, músicas, livros e links.
-11. Se a resposta HTTP não for aceita ou houver falha de rede, o JavaScript executa uma análise local baseada em palavras-chave e recomendações estáticas.
+11. Se a IA, o servidor ou a rede falharem, o JavaScript mostra o erro e uma carta local simples, com o selo "RESPOSTA OFFLINE" e o contato do CVV. Erros 400 e 429 mostram só o aviso.
 
 ### Pipeline RAG
 
@@ -181,6 +202,8 @@ Criada por `db/migrate.js`.
 | `CONTEUDO` | `TEXT NOT NULL` | Texto limpo do relato |
 | `ANALISE` | `VARCHAR(100)` | Conselho da IA limitado a 100 caracteres na atualização |
 | `NIVEL_URGENCIA` | `INT` | Valor normalizado para `1`, `2` ou `3` |
+| `CRIADO_EM` | `DATE NOT NULL` | Dia do envio, sem horário; base da exclusão após 6 meses |
+| `VERSAO_POLITICA` | `VARCHAR(20)` | Versão da política aceita no envio; vazia nos relatos antigos |
 
 #### `EMOCAO`
 
@@ -210,6 +233,9 @@ Criada por `db/database.js`.
 | `video_url` | `TEXT` | URL de vídeo do seed |
 | `openai_file_id` | `VARCHAR(120)` | ID do arquivo enviado ao OpenAI |
 | `embedding` | `VECTOR(1536)` | Vetor para busca de similaridade |
+| `origem` | `TEXT` | Arquivo de onde veio o trecho (`npm run ingerir`) |
+| `fonte` | `TEXT` | Quem publicou o material |
+| `licenca` | `TEXT` | Licença do material |
 
 O seed inicial contém dois recursos:
 
@@ -220,8 +246,10 @@ Os recursos são semeados somente quando a tabela não contém registros.
 
 ### Scripts de banco
 
-- `npm run db:migrate`: executa `db/migrate.js` e cria `REGISTROS` e `EMOCAO`.
-- `initAndSeed()` é chamado pelo serviço RAG para criar a extensão `vector`, criar `recursos_apoio` e inserir o catálogo inicial.
+- `npm run db:migrate`: executa `db/migrate.js` e cria `REGISTROS` e `EMOCAO`, acrescentando as colunas que faltarem.
+- `npm run ingerir`: carrega arquivos de texto, áudio ou vídeo em `recursos_apoio`. Áudio e vídeo passam pelo `ffmpeg-static` e pela transcrição.
+- `npm run limpar-relatos`: apaga os relatos com mais de 6 meses.
+- `initAndSeed()` roda uma vez, na subida do servidor (`bin/www.js`), para criar a extensão `vector`, criar `recursos_apoio` e inserir o catálogo inicial.
 
 ### Variáveis de ambiente
 
@@ -229,16 +257,24 @@ Os recursos são semeados somente quando a tabela não contém registros.
 |---|---|---|
 | `DATABASE_URL` | Obrigatória para a aplicação se conectar ao PostgreSQL | URL do pool Neon/PostgreSQL usada por `services/service.db.js` |
 | `DATABASE_URL_UNPOOLED` | Opcional no código; preferida por `db/migrate.js` | URL direta sem pool usada pela migração |
-| `IA_API_URL` | Opcional | Endpoint compatível com Chat Completions usado pela análise de relato |
-| `IA_API_KEY` | Necessária para autenticar o serviço de IA, quando não usada `OPENAI_API_KEY` | Chave usada pelo SDK OpenAI e pelo header do Chat Completions |
-| `OPENAI_API_KEY` | Alternativa à `IA_API_KEY` | Chave legada/compatível usada pelo SDK e pelo controller |
-| `IA_MODEL` | Opcional | Modelo usado pela API de chat e pela Responses API |
+| `IA_API_URL` | Opcional | Endpoint compatível com a OpenAI (`.../v1/chat/completions` ou só `.../v1`), usado no chat e nos embeddings |
+| `IA_API_KEY` | Necessária para autenticar o serviço de IA, quando não usada `OPENAI_API_KEY` | Chave usada pelo SDK OpenAI |
+| `OPENAI_API_KEY` | Alternativa à `IA_API_KEY` | Chave usada pelo SDK quando não há `IA_API_KEY` |
+| `IA_MODEL` | Opcional | Modelo usado pela API de chat |
 | `IA_MAX_TOKENS` | Opcional | Limite máximo de tokens usado no Chat Completions |
+| `IA_TIMEOUT_MS` | Opcional | Prazo de cada chamada do chat, em milissegundos; padrão `30000` |
 | `OPENAI_EMBEDDING_MODEL` | Opcional | Modelo usado para gerar embeddings |
+| `TRANSCRICAO_MODEL` | Opcional | Modelo de transcrição; padrão `gpt-4o-mini-transcribe` |
+| `TRANSCRICAO_IDIOMA` | Opcional | Idioma do áudio; padrão `pt` |
+| `TRANSCRICAO_TIMEOUT_MS` | Opcional | Prazo da transcrição, em milissegundos; padrão `45000` |
 | `PORT` | Opcional | Porta HTTP; padrão `3000` |
-| `NODE_ENV` | Opcional | Valor apresentado por `GET /api`; padrão `development` |
+| `NODE_ENV` | Opcional | `production` liga o HSTS; `development` mostra o stack trace na página de erro |
+| `CSP_MODO` | Opcional | A CSP bloqueia por padrão; `report-only` só registra as violações |
+| `RATE_LIMIT_RELATO_MAX` e `RATE_LIMIT_JANELA_MS` | Opcional | Limite do `POST /relato`; padrão de 5 por minuto por IP |
+| `TRUST_PROXY` | Necessária atrás de proxy (ex.: Vercel) | Número de proxies à frente do app, para o limite usar o IP certo |
+| `RATE_LIMIT_ATIVO` | Só para testes | Com `NODE_ENV=test` o limite fica desligado, salvo com `true` |
 
-O arquivo `.env.example` possui os nomes `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `IA_API_URL`, `IA_API_KEY`, `IA_MODEL`, `IA_MAX_TOKENS`, `PORT` e `NODE_ENV`. `OPENAI_API_KEY` e `OPENAI_EMBEDDING_MODEL` são variáveis reconhecidas diretamente pelo código, mas não estão listadas nesse exemplo.
+O arquivo `.env.example` lista todas essas variáveis, menos `OPENAI_API_KEY` e `OPENAI_EMBEDDING_MODEL`, que o código reconhece diretamente.
 
 O projeto procura `.env.local` e `.env`, nessa ordem de caminho no `dotenv`.
 
@@ -264,28 +300,36 @@ O projeto procura `.env.local` e `.env`, nessa ordem de caminho no `dotenv`.
 {
   "endpoint": "/api",
   "banco": "PostgreSQL",
-  "description": "API para o projeto Saúde em Linhas",
-  "environment": "development"
+  "description": "API para o projeto Saúde em Linhas"
 }
 ```
 
-O campo `environment` usa `NODE_ENV` ou `development`.
+### `GET /privacidade`
+
+- **Finalidade:** mostrar a Política de Privacidade, com a versão definida em `services/service.policy.js`.
+- **Parâmetros:** nenhum.
+- **Resposta:** `200` com `views/privacidade.ejs`.
 
 ### `POST /relato`
 
 - **Finalidade:** salvar e analisar um relato emocional.
-- **Parâmetros:** `body.conteudo`, obrigatório.
+- **Parâmetros, todos obrigatórios:** `conteudo`, `consentimento: true`, `consentimento_internacional: true` e `versao_politica` igual à versão atual.
 - Exemplo:
 
 ```json
 {
-  "conteudo": "Estou muito cansado e preocupado com o trabalho."
+  "conteudo": "Estou muito cansado e preocupado com o trabalho.",
+  "consentimento": true,
+  "consentimento_internacional": true,
+  "versao_politica": "v2"
 }
 ```
 
 - **Controller:** `enviarRelato`.
 - **Services:** `pool.query` em `service.db.js` e `analisarRelato` em `controller.ai.js`, que pode consultar `service.openai.js`.
 - **Respostas:**
+  - `400` quando falta um aceite ou a versão da política é antiga (nada é salvo nem enviado à IA);
+  - `413` quando o corpo passa de 10 kb e `429` acima de 5 envios por minuto por IP;
   - `400` quando o texto não existe ou possui menos de 10 caracteres após `trim`:
 
 ```json
@@ -326,12 +370,11 @@ Falhas da inserção ou atualização no banco não transformam automaticamente 
 ### Regras de negócio
 
 - O relato deve possuir pelo menos 10 caracteres após remoção de espaços nas extremidades.
-- O front-end limita a entrada a 1000 caracteres; o servidor recorta o texto para 2000 caracteres.
+- O front-end e o servidor limitam o texto a 2000 caracteres.
 - O nível de urgência é limitado pelo controller a `1`, `2` ou `3`. Valores fora dessa lista são convertidos para `1`.
-- A urgência `3` faz o front-end inserir o recurso de CVV como primeiro item.
+- As urgências `2` e `3` mostram a faixa do CVV acima da carta; a `3` também põe o CVV como primeira recomendação.
 - A resposta da IA no fluxo de chat deve ser JSON válido, sem Markdown ou texto externo.
-- Campos ausentes da resposta da IA recebem valores padrão:
-  - `conselho`: texto vazio;
+- Resposta sem `conselho` é tratada como inválida. Os outros campos ausentes recebem valores padrão:
   - `nome_emocao`: `Indefinida`;
   - `categoria`: `geral`;
   - `nivel_risco`: `baixo`;
@@ -345,34 +388,32 @@ Falhas da inserção ou atualização no banco não transformam automaticamente 
 ### Privacidade e anonimato
 
 - O projeto define `POST /relato` como “único endpoint de escrita — anônimo por design”.
-- O front-end afirma que a carta é anônima e confidencial e não envia outros campos pessoais no corpo da requisição.
+- O envio exige consentimento específico, conferido no servidor. A versão aceita fica salva junto do relato.
+- A página não pede nome nem cadastro, mas avisa que o texto pode identificar a pessoa, e alerta quando encontra e-mail, CPF ou telefone.
+- Os relatos são apagados após 6 meses.
 - O prompt manda que a IA nunca use nomes pessoais e nunca faça diagnósticos clínicos.
 - Os arquivos não implementam autenticação, cookies de usuário ou vínculo do relato a uma identidade.
 
 ### Tratamento de erros e fallbacks
 
-- Se a conexão inicial PostgreSQL falhar, `service.db.js` registra a mensagem e encerra o processo.
+- Se o PostgreSQL estiver fora do ar, o servidor continua no ar: a conexão só é aberta na primeira consulta.
 - A busca RAG pode falhar isoladamente: `analisarRelato()` registra um aviso e continua sem contexto RAG.
-- Se a IA falhar no `POST /relato`, o servidor retorna `502`.
-- Se o JSON da IA não puder ser interpretado ou estiver incompleto, `analisarRelato()` lança uma exceção.
+- Se a IA não responder no `POST /relato` (timeout, erro HTTP ou rede), o servidor retorna `502`.
+- Se o JSON da IA não puder ser interpretado ou vier sem a carta, `analisarRelato()` tenta de novo uma vez e depois devolve uma carta padrão com o contato do CVV.
+- Músicas e links com URL que não seja `https://` são descartados.
 - O navegador executa um fallback local por palavras-chave quando `/relato` não responde corretamente. Esse fallback usa cartas e categorias locais já presentes no JavaScript.
 - A conexão SSL do pool usa `rejectUnauthorized: false`.
 
 ### CI/CD
 
-Existe um workflow em `.github/workflows/dependency-review.yml`.
+| Workflow | Quando roda | O que faz |
+|---|---|---|
+| `testes.yml` | PR para `develop` e `main` | `npm ci` e `npm test` |
+| `dependency-review.yml` | PR para `develop` e `main` | Revisa mudanças de dependências e comenta no PR |
+| `njsscan.yml` | PR e push em `develop` e `main`, e toda semana | Procura falhas de segurança no código |
+| `limpar-relatos.yml` | Todo dia às 03:00 (Brasília), a partir da `main` | Apaga os relatos com mais de 6 meses; usa o secret `DATABASE_URL` |
 
-| Configuração | Comportamento |
-|---|---|
-| Nome | `Dependency review` |
-| Disparador | `pull_request` direcionado às branches `main` ou `develop` |
-| Permissões | leitura do conteúdo e escrita de comentários em Pull Request |
-| Execução | Ubuntu latest |
-| Passo 1 | `actions/checkout@v4` |
-| Passo 2 | `actions/dependency-review-action@v4` |
-| Configuração | `comment-summary-in-pr: always` |
-
-O workflow não realiza build, testes ou deploy. Sua função configurada é revisar alterações de dependências e publicar um resumo no Pull Request.
+O deploy é feito pela Vercel, fora do GitHub Actions.
 
 ## 7. Como Executar Localmente
 
@@ -416,7 +457,7 @@ Aplicar as tabelas de relatos e emoções:
 npm run db:migrate
 ```
 
-A inicialização vetorial acontece quando o serviço RAG chama `initAndSeed()`:
+A inicialização vetorial acontece uma vez, na subida do servidor, com `initAndSeed()`. Se o banco estiver fora, a próxima busca do RAG tenta de novo. Ela:
 
 - cria a extensão `vector`;
 - cria `recursos_apoio`;

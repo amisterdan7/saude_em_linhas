@@ -1,10 +1,12 @@
 // controllers/controller.ai.js
 const openaiService = require('../services/service.openai');
 
-const IA_API_URL = process.env.IA_API_URL || 'https://api.openai.com/v1/chat/completions'; // endpoint oficial da OpenAI para chat completions
-const IA_API_KEY = process.env.IA_API_KEY || process.env.OPENAI_API_KEY;
-const IA_MODEL = process.env.IA_MODEL || 'gpt-4o-mini';
-const IA_MAX_TOKENS = Number(process.env.IA_MAX_TOKENS) || 6000;
+const CATEGORIAS = ['crise', 'burnout', 'ansiedade', 'estresse', 'tristeza', 'geral'];
+const RISCOS = ['baixo', 'medio', 'alto'];
+// Mesmas quantidades pedidas no prompt
+const MAX_MUSICAS = 3;
+const MAX_LIVROS = 2;
+const MAX_LINKS = 2;
 
 const SYSTEM_PROMPT = `Você é um assistente de apoio emocional empático e acolhedor.
 Analise o relato e responda SOMENTE com JSON válido, sem markdown, sem texto fora do JSON.
@@ -64,53 +66,112 @@ async function analisarRelato(conteudo) {
     ? `CONTEXTO RAG RECUPERADO DO BANCO:\n${contextoRAG}\n\nRELATO DO USUÁRIO:\n${conteudo}`
     : `Relato:\n${conteudo}`;
 
-  const resposta = await fetch(IA_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type':  'application/json',
-      'Authorization': `Bearer ${IA_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: IA_MODEL,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user',   content: promptUsuario },
-      ],
-      max_tokens: IA_MAX_TOKENS,
-    }),
-  });
+  const mensagens = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user',   content: promptUsuario },
+  ];
 
-  if (!resposta.ok) {
-    const erro = await resposta.text();
-    throw new Error(`IA retornou ${resposta.status}: ${erro}`);
+  // Resposta inválida: tenta de novo uma vez e, se falhar, devolve a carta padrão.
+  // Se a IA nem responder na 1ª tentativa (timeout, rede, erro HTTP), o erro sobe e vira 502.
+  const analise = interpretarResposta(await openaiService.conversarEmJson(mensagens));
+  if (analise) return analise;
+
+  console.warn('[IA] resposta inválida, tentando de novo');
+  try {
+    const segunda = interpretarResposta(await openaiService.conversarEmJson(mensagens));
+    if (segunda) return segunda;
+    console.warn('[IA] resposta inválida de novo, usando a carta padrão');
+  } catch (err) {
+    console.warn('[IA] segunda tentativa falhou, usando a carta padrão:', err.message);
+  }
+  return cartaPadrao();
+}
+
+// Converte o texto da IA na análise já limpa. Devolve null se não der para aproveitar.
+function interpretarResposta(bruto) {
+  let dados;
+  try {
+    dados = JSON.parse(bruto.replace(/```json|```/g, '').trim());
+  } catch {
+    return null; // sem logar o erro: a mensagem do JSON.parse traz um pedaço da carta
   }
 
-  const json = await resposta.json();
-  const escolha = json.choices?.[0];
-  const raw = escolha?.message?.content;
+  const conselho = texto(dados?.conselho, 6000);
+  if (!conselho) return null;
 
-  if (!raw) {
-    const motivo = escolha?.finish_reason === 'length'
-      ? `limite de ${IA_MAX_TOKENS} tokens atingido antes da resposta (aumente IA_MAX_TOKENS)`
-      : `resposta vazia (${escolha?.finish_reason || json.error?.message || 'sem detalhes'})`;
-    throw new Error(`IA sem conteúdo: ${motivo}`);
-  }
-
-  const clean = raw.replace(/```json|```/g, '').trim();
-  const dados = JSON.parse(clean);
-  const urgencia = [1, 2, 3].includes(dados.nivel_urgencia) ? dados.nivel_urgencia : 1;
-
+  const urgencia = Number(dados.nivel_urgencia); // a IA às vezes manda "3" em vez de 3
   return {
-    conselho:       dados.conselho || '',
-    nivel_urgencia: urgencia,
+    conselho,
+    nivel_urgencia: [1, 2, 3].includes(urgencia) ? urgencia : 1,
     emocao: {
-      nome_emocao: dados.emocao?.nome_emocao || 'Indefinida',
-      categoria:   dados.emocao?.categoria   || 'geral',
-      nivel_risco: dados.emocao?.nivel_risco || 'baixo',
+      nome_emocao: texto(dados.emocao?.nome_emocao, 100) || 'Indefinida',
+      categoria:   umDe(CATEGORIAS, dados.emocao?.categoria, 'geral'),
+      nivel_risco: umDe(RISCOS, dados.emocao?.nivel_risco, 'baixo'),
     },
-    musicas: Array.isArray(dados.musicas) ? dados.musicas : [],
-    livros:  Array.isArray(dados.livros)  ? dados.livros  : [],
-    links:   Array.isArray(dados.links)   ? dados.links   : [],
+    musicas: recomendacoes(dados.musicas, MAX_MUSICAS, m => ({
+      titulo: texto(m.titulo, 150), artista: texto(m.artista, 150), url: urlSegura(m.url),
+    })),
+    livros: recomendacoes(dados.livros, MAX_LIVROS, l => ({
+      titulo: texto(l.titulo, 150), autor: texto(l.autor, 150), descricao: texto(l.descricao, 300),
+    })),
+    links: recomendacoes(dados.links, MAX_LINKS, k => ({
+      titulo: texto(k.titulo, 150), descricao: texto(k.descricao, 300), url: urlSegura(k.url),
+    })),
+  };
+}
+
+function texto(valor, max) {
+  return typeof valor === 'string' ? valor.trim().slice(0, max) : '';
+}
+
+// Compara sem maiúsculas nem acentos: "Médio" vale como "medio"
+function umDe(opcoes, valor, padrao) {
+  const limpo = texto(valor, 50).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return opcoes.includes(limpo) ? limpo : padrao;
+}
+
+// Só https://. Qualquer outra coisa (http:, javascript:, data:, texto solto) vira null.
+function urlSegura(valor) {
+  const url = typeof valor === 'string' ? valor.trim() : '';
+  if (url.length > 2000) return null;
+  try {
+    return new URL(url).protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// Limpa cada item, descarta os sem título ou com URL recusada e limita a quantidade
+function recomendacoes(lista, max, limpar) {
+  return (Array.isArray(lista) ? lista : [])
+    .filter(item => item && typeof item === 'object')
+    .map(limpar)
+    .filter(item => item.titulo && item.url !== null)
+    .slice(0, max);
+}
+
+// Usada quando a IA responde, mas nada aproveitável. Como o relato não foi avaliado, a urgência
+// é 2: assim a tela mostra o telefone do CVV, por segurança. "padrao" avisa o controller.report
+// para não gravar essa urgência como se fosse uma análise de verdade.
+function cartaPadrao() {
+  return {
+    padrao: true,
+    conselho: [
+      'Olá,',
+      'Obrigado por confiar em nós e colocar em palavras o que você está vivendo. Escrever sobre o que sentimos já é um passo importante.',
+      'Desta vez não conseguimos preparar uma resposta personalizada, mas o que você escreveu importa. Se puder, faça uma pausa, respire devagar algumas vezes e procure alguém de confiança para conversar.',
+      'Se a dor estiver grande demais ou você pensar em se machucar, ligue agora para o CVV no 188. A ligação é gratuita e sigilosa, 24 horas por dia. Em caso de emergência, ligue para o SAMU no 192.',
+      'Atenciosamente,\nSistema de Apoio Emocional',
+    ].join('\n\n'),
+    nivel_urgencia: 2,
+    emocao: { nome_emocao: 'Indefinida', categoria: 'geral', nivel_risco: 'baixo' },
+    musicas: [],
+    livros: [],
+    links: [{
+      titulo: 'CVV — Centro de Valorização da Vida',
+      descricao: 'Apoio emocional gratuito e sigiloso, 24 horas por dia.',
+      url: 'https://cvv.org.br',
+    }],
   };
 }
 

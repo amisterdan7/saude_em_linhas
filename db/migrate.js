@@ -12,8 +12,20 @@ CREATE TABLE IF NOT EXISTS REGISTROS (
   ID_RELATO      SERIAL PRIMARY KEY,
   CONTEUDO       TEXT NOT NULL,
   ANALISE        VARCHAR(100),
-  NIVEL_URGENCIA INT
+  NIVEL_URGENCIA INT,
+  CRIADO_EM      DATE NOT NULL DEFAULT CURRENT_DATE,
+  VERSAO_POLITICA VARCHAR(20)
 );
+
+-- Prazo de guarda (LGPD): o relato fica 6 meses no banco e depois é apagado por
+-- npm run limpar-relatos. Só a data, sem horário (minimização). Em bancos que já
+-- tinham a tabela, os relatos antigos recebem a data de hoje.
+ALTER TABLE REGISTROS ADD COLUMN IF NOT EXISTS CRIADO_EM DATE NOT NULL DEFAULT CURRENT_DATE;
+CREATE INDEX IF NOT EXISTS IDX_REGISTROS_CRIADO_EM ON REGISTROS (CRIADO_EM);
+
+-- Prova do consentimento (LGPD, art. 8º, §2º): qual versão da política a pessoa aceitou.
+-- O aceite vai junto do envio, então a data dele é CRIADO_EM. NULL = relato anterior à coluna.
+ALTER TABLE REGISTROS ADD COLUMN IF NOT EXISTS VERSAO_POLITICA VARCHAR(20);
 
 CREATE TABLE IF NOT EXISTS EMOCAO (
   ID_EMOCAO   SERIAL PRIMARY KEY,
