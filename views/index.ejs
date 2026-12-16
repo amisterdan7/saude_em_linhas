@@ -183,6 +183,8 @@
 							placeholder="Escreva aqui sua carta… Fale sobre o que está pesando, o que sentiu hoje, como está se sentindo."
 						></textarea>
 					</div>
+					<!-- Transcrição ao vivo: texto parcial enquanto a pessoa fala (só entra na caixa quando o trecho termina) -->
+					<p class="mic-live hidden" id="micLive" aria-live="polite"></p>
 
 					<p class="form-error hidden" id="formError" role="alert"></p>
 					<p class="send-hint" id="sendHint">Para liberar o envio e a gravação, marque as três caixas em <a href="#consentBlock">Como tratamos seus dados</a>, mais abaixo.</p>
@@ -217,6 +219,7 @@
 										<span id="micSendLabel">TRANSCREVER</span>
 									</button>
 								</div>
+								<button type="button" class="mic-chip hidden" id="micUndo" aria-label="Desfazer: tirar da caixa o texto desta gravação">DESFAZER</button>
 							</div>
 							<button type="button" class="btn-send" id="sendBtn" aria-describedby="sendHint" disabled>
 								<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -387,7 +390,7 @@
 					<li><strong>O que coletamos:</strong> o texto da sua carta, que pode revelar informações sobre sua saúde.</li>
 					<li><strong>Para quê:</strong> gerar a resposta de apoio e guardar o registro para análise do projeto.</li>
 					<li><strong>Para onde vai:</strong> o texto é enviado à OpenAI e fica guardado no nosso banco de dados, os dois nos Estados Unidos, <strong>fora do Brasil</strong> (LGPD, art. 33).</li>
-					<li><strong>Áudio:</strong> se houver gravação por voz, o áudio é descartado após virar texto.</li>
+					<li><strong>Áudio:</strong> se houver gravação por voz, o seu navegador envia o áudio direto à OpenAI, que recebe também o seu <strong>endereço IP</strong>. O áudio é descartado após virar texto e não é salvo.</li>
 					<li><strong>Tempo de guarda:</strong> a carta inteira, o início da resposta e o nível de urgência ficam salvos por 6 meses e depois são apagados.</li>
 					<li><strong>Seus direitos (art. 18):</strong> pedir acesso, correção ou exclusão e revogar o consentimento.</li>
 				</ul>

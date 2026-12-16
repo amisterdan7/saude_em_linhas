@@ -118,7 +118,7 @@ A aplicação segue uma separação em camadas:
 #### Envio de um relato
 
 1. O JavaScript limita o texto no navegador a 2000 caracteres e só libera o botão com as três caixas de consentimento marcadas.
-2. `handleSend()` realiza `POST /relato` com JSON `{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v2" }`.
+2. `handleSend()` realiza `POST /relato` com JSON `{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v3" }`.
 3. `app.js` encaminha a requisição ao controller `enviarRelato`.
 4. `controller.report.js` exige pelo menos 10 caracteres após remover espaços das extremidades.
 5. O texto é recortado para no máximo 2000 caracteres.
@@ -264,7 +264,8 @@ Os recursos são semeados somente quando a tabela não contém registros.
 | `IA_MAX_TOKENS` | Opcional | Limite máximo de tokens usado no Chat Completions |
 | `IA_TIMEOUT_MS` | Opcional | Prazo de cada chamada do chat, em milissegundos; padrão `30000` |
 | `OPENAI_EMBEDDING_MODEL` | Opcional | Modelo usado para gerar embeddings |
-| `TRANSCRICAO_MODEL` | Opcional | Modelo de transcrição; padrão `gpt-4o-mini-transcribe` |
+| `TRANSCRICAO_MODEL` | Opcional | Modelo da transcrição ao vivo; padrão `gpt-live-transcribe` |
+| `TRANSCRICAO_ARQUIVO_MODEL` | Opcional | Modelo do plano B (`POST /transcrever`) e do `npm run ingerir`; padrão `gpt-4o-mini-transcribe` |
 | `TRANSCRICAO_IDIOMA` | Opcional | Idioma do áudio; padrão `pt` |
 | `TRANSCRICAO_TIMEOUT_MS` | Opcional | Prazo da transcrição, em milissegundos; padrão `45000` |
 | `PORT` | Opcional | Porta HTTP; padrão `3000` |
@@ -321,7 +322,7 @@ O projeto procura `.env.local` e `.env`, nessa ordem de caminho no `dotenv`.
   "conteudo": "Estou muito cansado e preocupado com o trabalho.",
   "consentimento": true,
   "consentimento_internacional": true,
-  "versao_politica": "v2"
+  "versao_politica": "v3"
 }
 ```
 

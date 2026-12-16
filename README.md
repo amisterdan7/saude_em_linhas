@@ -83,7 +83,8 @@ saude_em_linhas/
 ├── tests/                        # Testes (Jest e Supertest)
 ├── views/                        # Templates EJS (index, privacidade e erro)
 ├── public/
-│   ├── javascripts/audio.js      # Gravação por voz (MediaRecorder) e envio para /transcrever
+│   ├── javascripts/audio.js      # Gravação por voz: ao vivo (Realtime API) e plano B (MediaRecorder → /transcrever)
+│   ├── javascripts/audio-pcm.js  # AudioWorklet que entrega o áudio do microfone em blocos para o modo ao vivo
 │   ├── javascripts/main.js       # Lógica da interface (envio do relato, exibição da carta)
 │   ├── javascripts/tema.js       # Modo claro/escuro (carregado no <head>, antes do CSS)
 │   └── stylesheets/              # Estilos
@@ -110,8 +111,9 @@ O botão com ícone de sol ou lua, na página inicial e na Política de Privacid
 | `GET` | `/` | Página principal |
 | `GET` | `/privacidade` | Política de Privacidade |
 | `GET` | `/api` | Informações básicas da API |
-| `POST` | `/relato` | Envia um relato (`{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v2" }`) e retorna carta, emoção, urgência e recomendações |
-| `POST` | `/transcrever` | Recebe áudio em `multipart/form-data` (apenas em memória, sem salvar em disco nem no banco) e devolve `{ "texto": "...", "cortado": false }` para revisão antes do envio |
+| `POST` | `/relato` | Envia um relato (`{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v3" }`) e retorna carta, emoção, urgência e recomendações |
+| `POST` | `/transcrever/sessao` | Cria um token temporário para a transcrição ao vivo (o navegador fala direto com a OpenAI). Exige os mesmos aceites do `/relato` |
+| `POST` | `/transcrever` | Plano B: recebe áudio em `multipart/form-data` (apenas em memória, sem salvar em disco nem no banco) e devolve `{ "texto": "...", "cortado": false }` para revisão antes do envio |
 
 Exemplo de resposta do `POST /relato`:
 
@@ -140,7 +142,36 @@ Músicas e links vêm só da base de referência (`recursos_apoio`) — qualquer
 
 A carta padrão usa `nivel_urgencia: 2` para a tela mostrar o CVV, já que o relato não foi avaliado. Ela não é gravada como análise: o relato fica salvo com `ANALISE` e `NIVEL_URGENCIA` vazios.
 
-### `POST /transcrever` (modo áudio)
+### Transcrição ao vivo (`POST /transcrever/sessao`)
+
+O texto aparece enquanto a pessoa fala. Como a Vercel não mantém WebSocket aberto, o servidor não faz o meio de campo do áudio:
+
+1. Ao clicar no microfone, o navegador pede a permissão e chama `POST /transcrever/sessao` com `{ "consentimento": true, "consentimento_internacional": true, "versao_politica": "v3" }`.
+2. O servidor cria um token efêmero na OpenAI (`POST /v1/realtime/client_secrets`) com a sessão inteira definida aqui: só transcrição (`type: "transcription"`), modelo `TRANSCRICAO_MODEL`, idioma `pt`, PCM16 mono em 24 kHz e redução de ruído. O token vale **10 segundos** (o mínimo da OpenAI), só o tempo de abrir a conexão. A chave da API nunca sai do servidor, e o token não vai para log.
+3. O navegador abre `wss://api.openai.com/v1/realtime?intent=transcription` com o token e manda o áudio (`input_audio_buffer.append`).
+4. O `gpt-live-transcribe` não aceita detecção de fala no servidor (`server_vad`). Por isso o navegador detecta as pausas com os parâmetros que o servidor manda (`vad.limiar` e `vad.silencio_ms`) e envia `input_audio_buffer.commit` no fim de cada trecho.
+5. O texto parcial (`conversation.item.input_audio_transcription.delta`) aparece na linha "Ouvindo: …", abaixo da caixa. Cada trecho concluído (`...completed`) entra no fim da caixa, até 2.000 caracteres. **DESFAZER** tira da caixa só o que entrou nessa gravação.
+
+| Status | Quando acontece | Corpo devolvido |
+|---|---|---|
+| `200` | Token criado (resposta com `Cache-Control: no-store`) | `{ "token": "ek_...", "expira_em": 1900000000, "url": "wss://...", "amostragem": 24000, "limite_segundos": 180, "vad": { "limiar": 0.015, "silencio_ms": 700 } }` |
+| `400` | Falta de aceite LGPD ou versão antiga da política | `{ "erro": "..." }` |
+| `429` | Mais de 3 sessões por minuto por IP (`RATE_LIMIT_SESSAO_MAX`), com contagem separada do `/transcrever` | `{ "erro": "Muitas gravações em pouco tempo. Aguarde um minuto e tente de novo." }` |
+| `502` | OpenAI fora do ar, erro ou demora de mais de 10 s | `{ "erro": "Não foi possível iniciar a transcrição ao vivo agora. Use a gravação normal ou escreva sua carta." }` |
+
+**Plano B automático.** A página volta para o fluxo antigo (gravar → OUVIR/REGRAVAR → TRANSCREVER via `POST /transcrever`) quando:
+
+- o navegador não tem `WebSocket`, `AudioContext` ou `AudioWorklet`;
+- `POST /transcrever/sessao` falha (502, rede, prazo) ou a conexão com a OpenAI não abre em 8 s;
+- a conexão cai ou a OpenAI manda um `error` no meio da gravação.
+
+Se a falha acontece durante a gravação, ela continua no mesmo microfone, agora gravando o arquivo, e o texto que já tinha entrado na caixa fica. A página mostra uma mensagem curta e avisa o leitor de tela. Daí em diante, até recarregar, usa só o plano B. Respostas `400` e `429` da sessão não caem para o plano B: mostram a mensagem e param.
+
+**Limite de 3 minutos.** A OpenAI não tem um campo para limitar a duração da sessão. O limite é aplicado pelo cronômetro do navegador, que encerra a conexão em 3 minutos. Um cliente modificado poderia manter a sessão aberta por mais tempo, gastando a cota da conta; o rate limit da rota limita quantas sessões cada IP abre. Por isso, defina um **limite de gasto** (budget) no projeto da OpenAI usado em produção, para que um abuso não passe de um valor combinado pelo grupo.
+
+**Privacidade.** Neste modo a OpenAI recebe o IP da pessoa, o que não acontece no plano B. A Política de Privacidade (v3) e o item "Áudio" do consentimento explicam isso.
+
+### `POST /transcrever` (plano B)
 
 Recebe `multipart/form-data` com os campos de texto antes do arquivo:
 
@@ -162,9 +193,12 @@ Variáveis opcionais da transcrição (usa `IA_API_KEY` / `OPENAI_API_KEY` e `IA
 
 | Variável | Padrão | O que faz |
 |---|---|---|
-| `TRANSCRICAO_MODEL` | `gpt-4o-mini-transcribe` | Modelo usado na transcrição de áudio |
+| `TRANSCRICAO_MODEL` | `gpt-live-transcribe` | Modelo da transcrição **ao vivo** (recomendado pela OpenAI em dez/2026) |
+| `TRANSCRICAO_ARQUIVO_MODEL` | `gpt-4o-mini-transcribe` | Modelo do **plano B** e do `npm run ingerir` (arquivo inteiro). Será desligado em 26/02/2027: trocar antes |
 | `TRANSCRICAO_IDIOMA` | `pt` | Idioma esperado do áudio |
-| `TRANSCRICAO_TIMEOUT_MS` | `45000` | Prazo em ms da chamada ao provedor (`maxRetries: 0`) |
+| `TRANSCRICAO_TIMEOUT_MS` | `45000` | Prazo em ms da chamada ao provedor no plano B (`maxRetries: 0`) |
+| `TRANSCRICAO_TOKEN_SEGUNDOS` | `10` | Vida do token da sessão ao vivo (entre 10 e 60) |
+| `RATE_LIMIT_SESSAO_MAX` | `3` | Sessões ao vivo por minuto por IP |
 
 ---
 
@@ -272,7 +306,7 @@ npm run ingerir -- static/data.md --categoria "Protocolos" --fonte "Equipe Saúd
 
 | Variável | Padrão | O que faz |
 |---|---|---|
-| `TRANSCRICAO_MODEL` | `gpt-4o-mini-transcribe` | Modelo de transcrição |
+| `TRANSCRICAO_ARQUIVO_MODEL` | `gpt-4o-mini-transcribe` | Modelo de transcrição de arquivos (era `TRANSCRICAO_MODEL`, que agora é o do modo ao vivo) |
 | `TRANSCRICAO_IDIOMA` | `pt` | Idioma do áudio |
 | `TRANSCRICAO_TIMEOUT_MS` | `45000` | Prazo da transcrição, em milissegundos. Aumente para arquivos longos |
 
@@ -341,7 +375,9 @@ tests/
 ├── transcricao.test.js         # service.transcricao.js: formatos, tamanho, erros sanitizados
 ├── transcricao-timeout.test.js # service.transcricao.js: baseURL e timeout contra servidor local
 ├── audio.test.js               # POST /transcrever: 200/400/413/415/422/429/502, privacidade e UI
-└── audio-front.test.js         # main.js + audio.js: duplo clique, revogação, Nova Carta e envio
+├── sessao-ao-vivo.test.js      # POST /transcrever/sessao: 200 sem chave, 400, 429, 502, logs, páginas v3
+├── audio-front.test.js         # main.js + audio.js (sem WebSocket = plano B): duplo clique, revogação, Nova Carta e envio
+└── audio-ao-vivo.test.js       # audio.js ao vivo com WebSocket falso: parcial, trechos, 2000, DESFAZER, cancelamento, plano B
 ```
 
 Novos testes devem ficar em `tests/` com o nome terminando em `.test.js`.
@@ -424,7 +460,7 @@ O middleware `cabecalhosSeguranca()` (`middleware/middleware.seguranca.js`) é r
   - `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`: permite os estilos locais (`/stylesheets/*.css`), a folha de estilos do Google Fonts e atributos `style="..."` usados no HTML e na renderização dinâmica do front-end.
   - `font-src 'self' https://fonts.gstatic.com`: permite o carregamento dos arquivos de fonte servidos pelo Google Fonts.
   - `img-src 'self' data:`: permite imagens/ícones locais (`/favicon.svg`) e SVGs/imagens em `data:`, bloqueando rastreadores externos.
-  - `connect-src 'self'`: restringe chamadas `fetch`/`XHR` à própria origem (`POST /relato`).
+  - `connect-src 'self' wss://api.openai.com`: restringe `fetch`/`XHR` à própria origem (`POST /relato`, `/transcrever`, `/transcrever/sessao`) e abre só o WebSocket da OpenAI usado na transcrição ao vivo.
   - `media-src 'self' blob:`: permite reprodução de mídia local e URLs `blob:` geradas no navegador (necessário para o recurso de áudio).
   - `object-src 'none'`: desativa elementos legados como `<object>` e `<embed>`.
   - `base-uri 'self'`: impede injeção de `<base>` para sequestrar caminhos relativos.

@@ -13,7 +13,8 @@ function montarDiretivasCsp(emProducao) {
     'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     'font-src': ["'self'", 'https://fonts.gstatic.com'],
     'img-src': ["'self'", 'data:'],
-    'connect-src': ["'self'"],
+    // Transcrição ao vivo: o navegador abre um WebSocket direto com a OpenAI (só esse host)
+    'connect-src': ["'self'", 'wss://api.openai.com'],
     'media-src': ["'self'", 'blob:'],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],

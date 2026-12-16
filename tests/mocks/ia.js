@@ -12,6 +12,7 @@
 //   ia.chat                            // jest.fn da chamada do chat
 //   ia.openai.responses.create.mockResolvedValueOnce({ output_text: '...' });
 //   ia.openai.audio.transcriptions.create.mockResolvedValueOnce({ text: '...' });
+//   ia.openai.realtime.clientSecrets.create.mockRejectedValueOnce(new Error('...')); // sessão ao vivo
 
 const analisePadrao = {
   conselho: 'Olá,\nObrigado por compartilhar.\nAtenciosamente,\nSistema de Apoio Emocional',
@@ -32,6 +33,7 @@ const openai = {
   files: { create: jest.fn() },
   responses: { create: jest.fn() },
   audio: { transcriptions: { create: jest.fn() } },
+  realtime: { clientSecrets: { create: jest.fn() } },
 };
 
 // `new OpenAI(...)` devolve sempre a mesma instância mockada.
@@ -80,6 +82,8 @@ function resetarIaMock() {
   openai.responses.create.mockResolvedValue({ output_text: 'Carta de apoio de teste' });
   openai.audio.transcriptions.create.mockReset();
   openai.audio.transcriptions.create.mockResolvedValue({ text: 'Texto transcrito de teste' });
+  openai.realtime.clientSecrets.create.mockReset();
+  openai.realtime.clientSecrets.create.mockResolvedValue({ value: 'ek_token_de_teste', expires_at: 1900000000 });
   mockIA();
 }
 

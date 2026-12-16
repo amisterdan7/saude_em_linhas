@@ -142,7 +142,7 @@ body {
  left: -100px;
 }
 .orb-blue {
- background: rgba(63, 111, 163, 0.08);
+ background: var(--card-surface);
  width: 600px;
  height: 600px;
  bottom: -200px;
@@ -1537,4 +1537,16 @@ h2.resp-label,
 .send-hint a {
  color: inherit;
  font-weight: 700;
+}
+
+/* Transcrição ao vivo: linha "Ouvindo: …" abaixo da caixa da carta */
+.mic-live {
+ margin-top: 8px;
+ padding: 8px 12px;
+ border-left: 3px solid var(--card-accent);
+ border-radius: 6px;
+ background: rgba(63, 111, 163, 0.08);
+ font-size: 0.9rem;
+ font-style: italic;
+ color: var(--card-muted);
 }

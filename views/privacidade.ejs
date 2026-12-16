@@ -88,7 +88,13 @@
 
 			<h2>Gravação por voz</h2>
 			<p>
-				Se você usar a gravação por voz, o áudio serve só para você não precisar digitar: ele é transcrito na hora e o texto aparece no campo da carta, para você revisar antes de enviar. O áudio não é salvo no nosso servidor nem no banco de dados. A transcrição é feita pela OpenAI, que, segundo a própria empresa, não guarda o áudio nem o usa para treinar seus modelos (<a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener noreferrer">fonte, em inglês</a>).
+				Se você usar a gravação por voz, o áudio serve só para você não precisar digitar: ele é transcrito enquanto você fala e o texto aparece no campo da carta, para você revisar antes de enviar. O áudio não é salvo no nosso servidor nem no banco de dados. A transcrição é feita pela OpenAI, nos Estados Unidos, que, segundo a própria empresa, não guarda o áudio nem o usa para treinar seus modelos (<a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener noreferrer">fonte, em inglês</a>).
+			</p>
+			<p>
+				<strong>Conexão direta com a OpenAI:</strong> para o texto aparecer enquanto você fala, o seu navegador envia o áudio direto para a OpenAI, sem passar pelo nosso servidor. Por isso, durante a gravação, a OpenAI recebe também o <strong>endereço IP</strong> da sua conexão, como acontece com qualquer site que o navegador acessa. Nosso servidor só cria uma autorização temporária, que vale por poucos segundos, e não recebe o áudio nesse modo.
+			</p>
+			<p>
+				Se a transcrição ao vivo não funcionar no seu navegador, a página usa o modo antigo: o áudio gravado passa pelo nosso servidor, que o envia à OpenAI e o descarta logo depois. Nesse caso a OpenAI não recebe o seu IP. Se preferir que a OpenAI não receba o seu IP, escreva a carta em vez de gravar.
 			</p>
 
 			<h2>Aceite e tema guardados no seu navegador</h2>
