@@ -1,6 +1,28 @@
+const { waitUntil } = require('@vercel/functions');
 const metricas = require('../services/service.metricas');
 
-const USER_AGENT_ROBO = /bot|crawl|spider|slurp|curl|wget|python-requests|httpclient|headless|lighthouse|pingdom|uptime|monitor|preview|facebookexternalhit/i;
+const PADROES_ROBO = [
+  'bot',
+  'crawl',
+  'spider',
+  'slurp',
+  'curl',
+  'wget',
+  'python-requests',
+  'httpclient',
+  'headless',
+  'lighthouse',
+  'pingdom',
+  'uptime',
+  'monitor',
+  'preview',
+  'facebookexternalhit',
+];
+
+function eRobo(userAgent) {
+  const normalizado = userAgent.toLowerCase();
+  return PADROES_ROBO.some(padrao => normalizado.includes(padrao));
+}
 
 function eventoDeEmocao(emocao) {
   if (typeof emocao !== 'string' || !emocao.trim()) return null;
@@ -16,7 +38,15 @@ function eventoDeEmocao(emocao) {
   return metricas.EMOCOES_VALIDAS.includes(slug) ? `emocao_${slug}` : 'emocao_outra';
 }
 
-function agendarEventos(eventos, ip) {
+function registrarNoWaitUntil(promessa) {
+  try {
+    waitUntil(promessa);
+  } catch {
+    // Fora da Vercel, a promessa continua normalmente em segundo plano.
+  }
+}
+
+function agendarEventos(eventos, ip, aoConcluir) {
   setImmediate(() => {
     const operacoes = eventos.map(evento =>
       Promise.resolve().then(() => metricas.registrarEvento(evento))
@@ -24,7 +54,7 @@ function agendarEventos(eventos, ip) {
     if (ip !== undefined) {
       operacoes.push(Promise.resolve().then(() => metricas.registrarVisitante(ip)));
     }
-    Promise.allSettled(operacoes);
+    Promise.allSettled(operacoes).finally(aoConcluir);
   });
 }
 
@@ -35,11 +65,19 @@ function middlewareMetricas(req, res, next) {
     req.path === '/' &&
     typeof userAgent === 'string' &&
     Boolean(userAgent.trim()) &&
-    !USER_AGENT_ROBO.test(userAgent);
+    !eRobo(userAgent);
   const eRelato = req.method === 'POST' && req.path === '/relato';
   const eTranscricao = req.method === 'POST' && req.path === '/transcrever';
 
   if (!eAcesso && !eRelato && !eTranscricao) return next();
+
+  // Registra a promessa ainda dentro do contexto da requisição para que a Vercel
+  // não congele a função antes de concluir os INSERTs após o envio da resposta.
+  let concluir;
+  const promessaMetricas = new Promise(resolve => {
+    concluir = resolve;
+  });
+  registrarNoWaitUntil(promessaMetricas);
 
   let urgencia;
   let eventoEmocao;
@@ -55,11 +93,14 @@ function middlewareMetricas(req, res, next) {
   }
 
   const ip = eAcesso ? req.ip : undefined;
+  res.on('close', () => {
+    if (!res.writableEnded) concluir();
+  });
   res.on('finish', () => {
     const eventos = [];
     if (eAcesso && res.statusCode === 200) {
       eventos.push('acesso');
-      agendarEventos(eventos, ip);
+      agendarEventos(eventos, ip, concluir);
       return;
     }
 
@@ -74,7 +115,11 @@ function middlewareMetricas(req, res, next) {
       eventos.push('audio_usado');
     }
 
-    if (eventos.length) agendarEventos(eventos);
+    if (eventos.length) {
+      agendarEventos(eventos, undefined, concluir);
+    } else {
+      concluir();
+    }
   });
 
   next();

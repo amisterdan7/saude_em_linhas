@@ -110,10 +110,10 @@ afterAll(() => {
 describe('middleware de métricas de acesso', () => {
   test('duas visitas do mesmo IP contam dois acessos e um visitante', async () => {
     const ip = '203.0.113.50';
-    const userAgent = 'Mozilla/5.0 (Metrics test)';
+    const navegador = 'Mozilla/5.0 (Metrics test)';
 
     for (let i = 0; i < 2; i++) {
-      const resposta = await request(app).get('/').set('X-Forwarded-For', ip).set('User-Agent', userAgent);
+      const resposta = await request(app).get('/').set('X-Forwarded-For', ip).set('User-Agent', navegador);
       expect(resposta.status).toBe(200);
       await aguardarMetricas();
     }
@@ -131,13 +131,13 @@ describe('middleware de métricas de acesso', () => {
     expect(pool.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO visitantes_dia'))[0])
       .toMatch(/ON CONFLICT \(dia, hash\) DO NOTHING\s+RETURNING dia/i);
     expect(chamadasDoBancoComoTexto()).not.toContain(ip);
-    expect(chamadasDoBancoComoTexto()).not.toContain(userAgent);
+    expect(chamadasDoBancoComoTexto()).not.toContain(navegador);
   });
 
   test('IPs distintos via TRUST_PROXY=1 contam visitantes distintos', async () => {
-    const userAgent = 'Mozilla/5.0 (Distinct visitor test)';
+    const navegador = 'Mozilla/5.0 (Distinct visitor test)';
     for (const ip of ['203.0.113.51', '198.51.100.52']) {
-      const resposta = await request(app).get('/').set('X-Forwarded-For', ip).set('User-Agent', userAgent);
+      const resposta = await request(app).get('/').set('X-Forwarded-For', ip).set('User-Agent', navegador);
       expect(resposta.status).toBe(200);
       await aguardarMetricas();
     }
@@ -151,7 +151,7 @@ describe('middleware de métricas de acesso', () => {
     const hashes = hashesVisitantes();
     expect(hashes).toHaveLength(2);
     expect(new Set(hashes).size).toBe(2);
-    expect(chamadasDoBancoComoTexto()).not.toContain(userAgent);
+    expect(chamadasDoBancoComoTexto()).not.toContain(navegador);
     expect(chamadasDoBancoComoTexto()).not.toContain('203.0.113.51');
     expect(chamadasDoBancoComoTexto()).not.toContain('198.51.100.52');
   });
@@ -203,5 +203,41 @@ describe('middleware de métricas de acesso', () => {
     await aguardarMetricas();
     expect(respostaOk.status).toBe(200);
     expect(respostaOk.headers['set-cookie']).toBeUndefined();
+  });
+
+  test('registra a promessa no waitUntil da Vercel para concluir as escritas após a resposta', async () => {
+    const simboloContexto = Symbol.for('@vercel/request-context');
+    const contextoAnterior = globalThis[simboloContexto];
+    const promessas = [];
+    const waitUntilMock = jest.fn(promessa => {
+      promessas.push(promessa);
+    });
+    globalThis[simboloContexto] = { get: () => ({ waitUntil: waitUntilMock }) };
+
+    try {
+      const resposta = await request(app)
+        .get('/')
+        .set('X-Forwarded-For', '203.0.113.77')
+        .set('User-Agent', 'Mozilla/5.0');
+
+      expect(resposta.status).toBe(200);
+      expect(waitUntilMock).toHaveBeenCalledTimes(1);
+      await Promise.all(promessas);
+
+      expect(totais.get('acesso')).toBe(1);
+      expect(totais.get('visitante_unico')).toBe(1);
+
+      // Também resolve a promessa sem travar quando GET / devolve status diferente de 200
+      const appErro = express();
+      appErro.use(middlewareMetricas);
+      appErro.get('/', (req, res) => res.status(500).send('erro'));
+      const erroRes = await request(appErro).get('/').set('User-Agent', 'Mozilla/5.0');
+      expect(erroRes.status).toBe(500);
+      expect(waitUntilMock).toHaveBeenCalledTimes(2);
+      await Promise.all(promessas);
+    } finally {
+      if (contextoAnterior === undefined) delete globalThis[simboloContexto];
+      else globalThis[simboloContexto] = contextoAnterior;
+    }
   });
 });

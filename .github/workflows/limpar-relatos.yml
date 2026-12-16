@@ -39,7 +39,7 @@ jobs:
       - name: Instalar dependências
         run: npm ci --omit=dev
 
-      - name: Apagar relatos com mais de 6 meses
+      - name: Apagar relatos vencidos e chaves/códigos antigos de métricas
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
