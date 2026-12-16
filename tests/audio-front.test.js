@@ -67,7 +67,7 @@ function criarAmbiente({ tamanhoBlob = 128 } = {}) {
     'micNote', 'micMessage', 'micStatus',
   ];
   const elements = new Map(ids.map(id => [id, new FakeElement(id)]));
-  elements.get('consentBlock').dataset.versao = 'v2';
+  elements.get('consentBlock').dataset.versao = 'v3';
   elements.get('micSlot').classList.add('hidden');
   elements.get('micRecording').classList.add('hidden');
   elements.get('micReview').classList.add('hidden');

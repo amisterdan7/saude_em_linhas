@@ -110,7 +110,7 @@ O botão com ícone de sol ou lua, na página inicial e na Política de Privacid
 | `GET` | `/` | Página principal |
 | `GET` | `/privacidade` | Política de Privacidade |
 | `GET` | `/api` | Informações básicas da API |
-| `POST` | `/relato` | Envia um relato (`{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v2" }`) e retorna carta, emoção, urgência e recomendações |
+| `POST` | `/relato` | Envia um relato (`{ "conteudo": "...", "consentimento": true, "consentimento_internacional": true, "versao_politica": "v3" }`) e retorna carta, emoção, urgência e recomendações |
 | `POST` | `/transcrever` | Recebe áudio em `multipart/form-data` (apenas em memória, sem salvar em disco nem no banco) e devolve `{ "texto": "...", "cortado": false }` para revisão antes do envio |
 
 Exemplo de resposta do `POST /relato`:
