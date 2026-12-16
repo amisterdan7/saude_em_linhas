@@ -1,7 +1,9 @@
 const {
   PRAZO_MESES,
   CONDICAO_VENCIDOS,
+  CONDICAO_METRICAS_ANTIGAS,
   limparRelatos,
+  limparVisitantesAntigos,
   lerArgumentos,
   main,
 } = require('../scripts/limpar-relatos');
@@ -18,24 +20,56 @@ function dataRelativa({ meses = 0, dias = 0 }) {
   return d.toISOString().slice(0, 10);
 }
 
-// Banco falso com a tabela REGISTROS em memória. Entende só as duas queries do script
-// e aplica o mesmo corte que o Postgres faz com CURRENT_DATE - INTERVAL '6 months'.
-function criarBancoFalso(relatos) {
+// Banco falso com REGISTROS, metricas_sal e visitantes_dia em memória.
+function criarBancoFalso(relatos, { sais = [], visitantes = [] } = {}) {
   const tabela = relatos.map(r => ({ ...r }));
+  const tabelaSais = sais.map(s => ({ ...s }));
+  const tabelaVisitantes = visitantes.map(v => ({ ...v }));
   const limite = dataRelativa({ meses: PRAZO_MESES });
+  const hoje = dataRelativa({});
   const vencido = r => r.criado_em < limite;
+  const diaAnterior = x => x.dia < hoje;
 
   const pool = {
     tabela,
+    tabelaSais,
+    tabelaVisitantes,
     query: jest.fn(async sql => {
-      if (!String(sql).includes(CONDICAO_VENCIDOS)) throw new Error(`Query inesperada: ${sql}`);
-      if (/^\s*SELECT COUNT\(\*\)/i.test(sql)) {
-        return { rows: [{ total: tabela.filter(vencido).length }], rowCount: 1 };
+      const texto = String(sql);
+      if (texto.includes('REGISTROS')) {
+        if (!texto.includes(CONDICAO_VENCIDOS)) throw new Error(`Query inesperada: ${sql}`);
+        if (/^\s*SELECT COUNT\(\*\)/i.test(texto)) {
+          return { rows: [{ total: tabela.filter(vencido).length }], rowCount: 1 };
+        }
+        if (/^\s*DELETE FROM REGISTROS/i.test(texto)) {
+          const antes = tabela.length;
+          for (let i = tabela.length - 1; i >= 0; i--) if (vencido(tabela[i])) tabela.splice(i, 1);
+          return { rows: [], rowCount: antes - tabela.length };
+        }
       }
-      if (/^\s*DELETE FROM REGISTROS/i.test(sql)) {
-        const antes = tabela.length;
-        for (let i = tabela.length - 1; i >= 0; i--) if (vencido(tabela[i])) tabela.splice(i, 1);
-        return { rows: [], rowCount: antes - tabela.length };
+      if (texto.includes('metricas_sal')) {
+        if (!texto.includes(CONDICAO_METRICAS_ANTIGAS)) throw new Error(`Query inesperada: ${sql}`);
+        if (/^\s*SELECT COUNT\(\*\)/i.test(texto)) {
+          return { rows: [{ total: tabelaSais.filter(diaAnterior).length }], rowCount: 1 };
+        }
+        if (/^\s*DELETE FROM metricas_sal/i.test(texto)) {
+          const antes = tabelaSais.length;
+          for (let i = tabelaSais.length - 1; i >= 0; i--) if (diaAnterior(tabelaSais[i])) tabelaSais.splice(i, 1);
+          return { rows: [], rowCount: antes - tabelaSais.length };
+        }
+      }
+      if (texto.includes('visitantes_dia')) {
+        if (!texto.includes(CONDICAO_METRICAS_ANTIGAS)) throw new Error(`Query inesperada: ${sql}`);
+        if (/^\s*SELECT COUNT\(\*\)/i.test(texto)) {
+          return { rows: [{ total: tabelaVisitantes.filter(diaAnterior).length }], rowCount: 1 };
+        }
+        if (/^\s*DELETE FROM visitantes_dia/i.test(texto)) {
+          const antes = tabelaVisitantes.length;
+          for (let i = tabelaVisitantes.length - 1; i >= 0; i--) {
+            if (diaAnterior(tabelaVisitantes[i])) tabelaVisitantes.splice(i, 1);
+          }
+          return { rows: [], rowCount: antes - tabelaVisitantes.length };
+        }
       }
       throw new Error(`Query inesperada: ${sql}`);
     }),
@@ -101,25 +135,84 @@ describe('limparRelatos', () => {
   });
 });
 
+describe('limparVisitantesAntigos', () => {
+  const SAIS = [
+    { dia: dataRelativa({ dias: -2 }), sal: 'SEGREDO-SAL-ANTIGO' },
+    { dia: dataRelativa({ dias: -1 }), sal: 'SEGREDO-SAL-ONTEM' },
+    { dia: dataRelativa({}), sal: 'SEGREDO-SAL-HOJE' },
+  ];
+  const VISITANTES = [
+    { dia: dataRelativa({ dias: -1 }), hash: 'SEGREDO-HASH-ONTEM-1' },
+    { dia: dataRelativa({ dias: -1 }), hash: 'SEGREDO-HASH-ONTEM-2' },
+    { dia: dataRelativa({}), hash: 'SEGREDO-HASH-HOJE' },
+  ];
+
+  test('apaga chaves e códigos de dias anteriores e mantém os de hoje', async () => {
+    const pool = criarBancoFalso(RELATOS, { sais: SAIS, visitantes: VISITANTES });
+
+    const r = await limparVisitantesAntigos(pool);
+
+    expect(r).toEqual({ sais: 2, visitantes: 2, simulado: false, tabelasAusentes: false });
+    expect(pool.tabelaSais.map(x => x.dia)).toEqual([dataRelativa({})]);
+    expect(pool.tabelaVisitantes.map(x => x.dia)).toEqual([dataRelativa({})]);
+  });
+
+  test('--simular só conta, sem executar DELETE nem ler sal ou hash', async () => {
+    const pool = criarBancoFalso(RELATOS, { sais: SAIS, visitantes: VISITANTES });
+
+    const r = await limparVisitantesAntigos(pool, { simular: true });
+
+    expect(r).toEqual({ sais: 2, visitantes: 2, simulado: true, tabelasAusentes: false });
+    expect(pool.tabelaSais).toHaveLength(3);
+    expect(pool.tabelaVisitantes).toHaveLength(3);
+    for (const [sql] of pool.query.mock.calls) {
+      expect(sql).not.toMatch(/DELETE|SELECT \*|\bsal\b|\bhash\b/i);
+    }
+  });
+
+  test('ignora erro 42P01 quando as tabelas de métricas ainda não existem', async () => {
+    const erro = Object.assign(new Error('relation "metricas_sal" does not exist'), { code: '42P01' });
+    const pool = { query: jest.fn().mockRejectedValue(erro) };
+
+    const r = await limparVisitantesAntigos(pool);
+
+    expect(r).toEqual({ sais: 0, visitantes: 0, simulado: false, tabelasAusentes: true });
+  });
+});
+
 describe('main (npm run limpar-relatos)', () => {
-  test('apaga e mostra só a quantidade, nunca o conteúdo', async () => {
-    const pool = criarBancoFalso(RELATOS);
+  test('apaga relatos vencidos e chaves/códigos antigos, mostrando só quantidades', async () => {
+    const pool = criarBancoFalso(RELATOS, {
+      sais: [{ dia: dataRelativa({ dias: -1 }), sal: 'SEGREDO-SAL' }],
+      visitantes: [{ dia: dataRelativa({ dias: -1 }), hash: 'SEGREDO-HASH' }],
+    });
 
     const codigo = await main([], { pool });
 
     expect(codigo).toBe(0);
-    expect(logs).toEqual(['✓ 2 relato(s) com mais de 6 meses apagados.']);
+    expect(logs).toEqual([
+      '✓ 2 relato(s) com mais de 6 meses apagados.',
+      '✓ 1 chave(s) e 1 código(s) de visitantes de dias anteriores apagados.',
+    ]);
     expect(logs.join('\n')).not.toMatch(/SEGREDO/);
   });
 
   test('--simular mostra quantos seriam apagados e não apaga', async () => {
-    const pool = criarBancoFalso(RELATOS);
+    const pool = criarBancoFalso(RELATOS, {
+      sais: [{ dia: dataRelativa({ dias: -1 }), sal: 'SEGREDO-SAL' }],
+      visitantes: [{ dia: dataRelativa({ dias: -1 }), hash: 'SEGREDO-HASH' }],
+    });
 
     const codigo = await main(['--simular'], { pool });
 
     expect(codigo).toBe(0);
     expect(pool.tabela).toHaveLength(4);
-    expect(logs).toEqual(['[simulação] 2 relato(s) com mais de 6 meses seriam apagados. Nada foi apagado.']);
+    expect(pool.tabelaSais).toHaveLength(1);
+    expect(pool.tabelaVisitantes).toHaveLength(1);
+    expect(logs).toEqual([
+      '[simulação] 2 relato(s) com mais de 6 meses seriam apagados. Nada foi apagado.',
+      '[simulação] 1 chave(s) e 1 código(s) de visitantes de dias anteriores seriam apagados. Nada foi apagado.',
+    ]);
   });
 
   test('opção desconhecida → erro claro e código 1', async () => {

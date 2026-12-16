@@ -472,6 +472,30 @@ O middleware `cabecalhosSeguranca()` (`middleware/middleware.seguranca.js`) é r
 
 ---
 
+## Métricas de uso
+
+As métricas mostram, por dia e em totais, acessos à página inicial, visitantes únicos aproximados, relatos enviados, uso do áudio, taxa de envio (cartas ÷ visitantes únicos), falhas da IA, níveis de urgência e categorias de emoção (`crise`, `burnout`, `ansiedade`, `estresse`, `tristeza`, `geral` e `outra`). Os relatórios ocultam contagens de urgência e emoção menores que 5 (`<5`, inclusive no CSV); use `--exato` para exibir os valores reais.
+
+O sistema de métricas não cria cookies, não faz fingerprinting nem usa identificadores persistentes. Não armazena o IP puro, o user-agent, o texto do relato, query string ou horário exato. Para estimar visitantes únicos, calcula um HMAC-SHA256 só do IP (normalizando `::ffff:1.2.3.4` para `1.2.3.4`) usando um sal aleatório diário — pela LGPD, esse código é um dado **pseudonimizado** (não anônimo) enquanto a chave do dia existe no banco. O hash e a data ficam em `visitantes_dia`; o sal fica em `metricas_sal` para que instâncias diferentes usem a mesma chave durante o dia. Ao detectar um novo dia (e também na rotina diária `npm run limpar-relatos`), os sais e hashes de dias anteriores são apagados, mantendo apenas as contagens agregadas em `metricas_diarias`. Na Vercel, as escritas de métricas usam `waitUntil` (`@vercel/functions`) para concluir mesmo após o envio da resposta. O user-agent é usado somente em memória para filtrar robôs e nunca é guardado nem enviado ao serviço de métricas. Pessoas que compartilham o mesmo IP no mesmo dia (como em uma escola ou empresa) contam como um único visitante, então o número é aproximado; mudanças de IP também podem fazer a mesma pessoa contar mais de uma vez. O limitador de requisições usa o IP em memória.
+
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `METRICAS_FUSO` | `America/Sao_Paulo` | Fuso usado para definir o dia das contagens. |
+| `METRICAS_VISITANTES_UNICOS` | habilitado | Defina `false` para desativar a geração e contagem de visitantes únicos. |
+
+As tabelas precisam ser criadas antes de publicar a aplicação. Execute `npm run db:migrate` no banco de **staging** e no de **produção** antes do deploy. Atrás de um proxy, configure `TRUST_PROXY` com o número de proxies confiáveis; sem isso, a aplicação pode enxergar o endereço do proxy como IP de todos os visitantes.
+
+Para consultar os últimos 30 dias:
+
+```bash
+npm run metricas
+npm run metricas -- --dias 7
+npm run metricas -- --dias 30 --csv
+npm run metricas -- --dias 30 --exato
+```
+
+O comando é somente leitura e encerra a conexão com o banco ao terminar.
+
 ## Aviso
 
 O Saúde em Linhas é um projeto acadêmico de apoio emocional e **não substitui atendimento psicológico ou médico**. Em caso de crise, procure ajuda: **CVV — ligue 188** (24h, gratuito) ou acesse [cvv.org.br](https://cvv.org.br).

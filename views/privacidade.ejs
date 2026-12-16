@@ -40,7 +40,7 @@
 				<li>Os primeiros 100 caracteres da resposta da inteligência artificial e o nível de urgência (1 a 3), ligados à carta.</li>
 				<li>A data do envio (só o dia, sem o horário) e a versão desta política que você aceitou, ligadas à carta.</li>
 				<li>O nome, a categoria e o nível de risco de emoções identificadas, guardados em uma lista separada, sem ligação com a carta.</li>
-				<li>O endereço IP, que a hospedagem recebe para entregar a página, como em qualquer site. Nós o usamos só na memória do servidor, por cerca de um minuto, para limitar envios repetidos. Não gravamos o IP no banco de dados nem nos nossos registros.</li>
+				<li>O endereço IP, que a hospedagem recebe para entregar a página, como em qualquer site. Nós o usamos só na memória do servidor: por cerca de um minuto para limitar envios repetidos e, ao abrir a página inicial, para gerar um código embaralhado diário de visitantes únicos (detalhes em "Cookies e métricas"). Não gravamos o IP em claro no banco de dados nem nos nossos registros.</li>
 			</ul>
 			<p>
 				Não pedimos nome, e-mail nem cadastro. Isso não garante anonimato: o que você escrever
@@ -111,8 +111,30 @@
 
 			<h2>Cookies e métricas</h2>
 			<p>
-				Não usamos Google Analytics nem cookies de rastreamento.
-				Hoje não contamos acessos. Se passarmos a contar, será de forma anônima, e esta página será atualizada antes.
+				Não usamos Google Analytics, cookies de rastreamento nem identificamos o seu navegador.
+			</p>
+			<p>
+				Para acompanhar o funcionamento do Saúde em Linhas, contamos quantas vezes a página inicial
+				é aberta, quantas cartas são enviadas, quantas vezes a gravação por voz é usada, quantas
+				vezes a inteligência artificial falha e quantas cartas recebem cada nível de urgência e
+				cada categoria de emoção. Esses números são guardados apenas como totais somados por dia,
+				sem o texto da sua carta e sem indicar quem fez o quê, e permanecem no banco para
+				acompanharmos a evolução do projeto. Contagens muito pequenas (menos de 5) ficam ocultas
+				nos relatórios padrão.
+			</p>
+			<p>
+				Para estimar quantas pessoas diferentes visitam o site em um dia, usamos o seu endereço IP
+				na memória do servidor para gerar um código embaralhado (hash) com uma chave aleatória que
+				muda todos os dias. Pela LGPD, esse código é um dado <strong>pseudonimizado</strong>
+				(não anônimo), porque enquanto a chave do dia existir no banco seria tecnicamente possível
+				testar um IP conhecido contra ela. Por isso, tanto a chave quanto os códigos do dia anterior
+				são apagados na virada do dia e também por uma rotina diária automática. Como o cálculo usa
+				apenas o IP, pessoas na mesma rede (como escola ou empresa) contam como uma só, então o
+				número é aproximado.
+			</p>
+			<p>
+				Esta seção trata apenas das métricas de uso. Servidores e provedores de hospedagem podem
+				manter registros técnicos próprios, como o IP, segundo as regras deles.
 			</p>
 
 			<h2>Em caso de crise</h2>

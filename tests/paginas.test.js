@@ -20,6 +20,8 @@ describe('Páginas e informações da API', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('Política de Privacidade');
     expect(res.text).toContain('mailto:saudeemlinhas@gmail.com');
+    expect(res.text).toContain('pseudonimizado');
+    expect(res.text).not.toContain('Hoje não contamos acessos');
     // Nada de rascunho, contato provisório ou aviso interno na página pública
     expect(res.text).not.toMatch(/rascunho|provisório|exemplo@|class="pending"/i);
   });

@@ -9,11 +9,13 @@
     "pull": "git pull origin main && npm install",
     "db:migrate": "node db/migrate.js",
     "ingerir": "node scripts/ingerir.js",
-    "limpar-relatos": "node scripts/limpar-relatos.js"
+    "limpar-relatos": "node scripts/limpar-relatos.js",
+    "metricas": "node scripts/metricas.js"
   },
   "dependencies": {
     "@neon/config": "^1.9.1",
     "@neon/env": "^1.6.2",
+    "@vercel/functions": "^4.0.1",
     "debug": "~2.6.9",
     "dotenv": "^17.4.2",
     "ejs": "^3.1.10",

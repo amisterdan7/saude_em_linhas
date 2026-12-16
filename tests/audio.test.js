@@ -72,11 +72,14 @@ describe('POST /transcrever — sucesso', () => {
     expect(res.body.cortado).toBe(true);
   });
 
-  test('não salva nada no banco', async () => {
+  test('não salva áudio nem transcrição no banco (só conta métrica anônima audio_usado)', async () => {
     const pool = require('../services/service.db');
     pool.resetarDbMock();
     await enviar(EXEMPLO);
-    expect(pool.query).not.toHaveBeenCalled();
+    const foraDasMetricas = pool.query.mock.calls.filter(([sql]) => !/INTO\s+metricas_diarias/i.test(sql));
+    expect(foraDasMetricas).toHaveLength(0);
+    const parametros = pool.query.mock.calls.flatMap(([, params]) => params || []).join(' ');
+    expect(parametros).not.toContain('Texto transcrito');
   });
 });
 
