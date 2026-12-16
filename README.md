@@ -133,8 +133,10 @@ Exemplo de resposta do `POST /relato`:
 | A IA não responde em 30 segundos (`IA_TIMEOUT_MS`), dá erro HTTP ou está sem rede | `502` com `{ "erro": "Erro ao consultar a IA." }` |
 | A IA responde com JSON quebrado ou sem a carta | Tenta de novo uma vez. Se falhar, `200` com uma carta padrão do servidor, que traz o telefone do CVV |
 | `nivel_urgencia` fora de 1, 2 ou 3 | Vira `1` |
-| Música ou link com URL que não é `https://` | O item é descartado |
+| Música ou link com URL que não é `https://` ou fora da base de referência (RAG) | O item é descartado |
 | Recomendações ou textos demais | No máximo 3 músicas, 2 livros e 2 links, com textos cortados |
+
+Músicas e links vêm só da base de referência (`recursos_apoio`) — qualquer URL fora do contexto do RAG é descartada pelo servidor —, enquanto livros (que não têm URL) podem ser sugeridos pela própria IA.
 
 A carta padrão usa `nivel_urgencia: 2` para a tela mostrar o CVV, já que o relato não foi avaliado. Ela não é gravada como análise: o relato fica salvo com `ANALISE` e `NIVEL_URGENCIA` vazios.
 
@@ -363,7 +365,7 @@ beforeEach(() => {
 });
 ```
 
-**Banco (`tests/mocks/db.js`)** — por padrão `pool.query` responde `[{ id_relato: 1 }]` para `INSERT ... RETURNING id_relato`, `[{ count: '1' }]` para `COUNT(*)` e `[]` para o resto. Para mudar num teste:
+**Banco (`tests/mocks/db.js`)** — por padrão `pool.query` responde `[{ id_relato: 1 }]` para `INSERT ... RETURNING id_relato`, `[{ count: '1' }]` para `COUNT(*)`, um trecho padrão do RAG para a busca em `recursos_apoio` (ajustável com `pool.mockRag([...])`) e `[]` para o resto. Para mudar num teste:
 
 ```js
 pool.query.mockRejectedValueOnce(new Error('banco fora'));           // próxima query falha
