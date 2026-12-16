@@ -196,15 +196,16 @@ describe('recomendações com base no RAG', () => {
   });
 
   test('URL presente no contexto (colunas e texto do trecho) é mantida e a inventada ao lado é descartada', async () => {
+    const musicaTexto = 'https://open.spotify.com/track/2agBDIr9MYDUducQPC1sFU';
     const linkContexto = 'https://www.gov.br/saude';
     pool.mockRag([{
       ...TRECHO_SEED,
-      conteudo: `Conduta de pausa.\nLink: Cartilha de Saúde Mental no Trabalho (${linkContexto})`,
+      conteudo: `Músicas: River Flows in You - Yiruma (${musicaTexto})\nLink: Cartilha de Saúde Mental no Trabalho (${linkContexto})`,
     }]);
     ia.mockIA({
       musicas: [
         { titulo: 'Weightless', artista: 'Marconi Union', url: TRECHO_SEED.musica_url },
-        { titulo: 'Relaxing Ambient', artista: 'YouTube', url: TRECHO_SEED.video_url },
+        { titulo: 'River Flows in You', artista: 'Yiruma', url: musicaTexto },
         { titulo: 'Inventada', artista: 'Alguém', url: 'https://open.spotify.com/track/falsa' },
       ],
       links: [
@@ -217,11 +218,29 @@ describe('recomendações com base no RAG', () => {
 
     expect(status).toBe(200);
     expect(body.musicas).toEqual([
-      { titulo: 'Weightless', artista: 'Marconi Union', url: TRECHO_SEED.musica_url },
-      { titulo: 'Relaxing Ambient', artista: 'YouTube', url: TRECHO_SEED.video_url },
+      { titulo: TRECHO_SEED.titulo, artista: 'Sugestão da base', url: TRECHO_SEED.musica_url },
+      { titulo: 'River Flows in You', artista: 'Yiruma', url: musicaTexto },
     ]);
     expect(body.links).toEqual([
       { titulo: 'Cartilha de Saúde Mental', descricao: 'Ministério da Saúde', url: linkContexto },
+    ]);
+  });
+
+  test('URL da coluna musica_url/video_url ignora título de molde ou inventado pela IA e usa o título do trecho', async () => {
+    pool.mockRag([TRECHO_SEED]);
+    ia.mockIA({
+      musicas: [
+        { titulo: 'Nome da música ou vídeo', artista: 'Nome do artista ou fonte', url: TRECHO_SEED.musica_url },
+        { titulo: 'Track 3', artista: 'Artista desconhecido', url: TRECHO_SEED.video_url },
+      ],
+    });
+
+    const { status, body } = await enviar();
+
+    expect(status).toBe(200);
+    expect(body.musicas).toEqual([
+      { titulo: 'Pausa e Desaceleração', artista: 'Sugestão da base', url: TRECHO_SEED.musica_url },
+      { titulo: 'Pausa e Desaceleração', artista: 'Sugestão da base', url: TRECHO_SEED.video_url },
     ]);
   });
 

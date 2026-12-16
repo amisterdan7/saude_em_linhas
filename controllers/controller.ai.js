@@ -22,13 +22,13 @@ Use exatamente esta estrutura:
     "nivel_risco": "baixo"
   },
   "musicas": [
-    { "titulo": "Nome da música ou vídeo", "artista": "Nome do artista ou fonte", "url": "URL exata copiada do CONTEXTO RAG" }
+    { "titulo": "título da música como aparece no CONTEXTO RAG", "artista": "artista como aparece no CONTEXTO RAG", "url": "URL exata copiada do CONTEXTO RAG" }
   ],
   "livros": [
-    { "titulo": "Nome do livro", "autor": "Nome do autor", "descricao": "Uma frase sobre o livro" }
+    { "titulo": "título real de um livro sobre o tema do relato", "autor": "autor real do livro", "descricao": "uma frase explicando por que o livro ajuda neste relato" }
   ],
   "links": [
-    { "titulo": "Nome do recurso", "descricao": "O que é", "url": "URL exata copiada do CONTEXTO RAG" }
+    { "titulo": "título do recurso como aparece no CONTEXTO RAG", "descricao": "breve descrição do recurso", "url": "URL exata copiada do CONTEXTO RAG" }
   ]
 }
 
@@ -120,11 +120,17 @@ function interpretarResposta(bruto, urlsPermitidas = new Set(), similares = []) 
   const conselho = texto(dados?.conselho, 6000);
   if (!conselho) return null;
 
-  const musicasIA = recomendacoes(dados.musicas, MAX_MUSICAS, m => ({
-    titulo: texto(m.titulo, 150),
-    artista: texto(m.artista, 150),
-    url: urlPermitida(m.url, urlsPermitidas),
-  }));
+  const colunasMusica = mapaMusicasDasColunas(similares);
+  const musicasIA = recomendacoes(dados.musicas, MAX_MUSICAS, m => {
+    const url = urlPermitida(m.url, urlsPermitidas);
+    const daColuna = url ? colunasMusica.get(chaveUrl(url)) : null;
+    if (daColuna) return { titulo: daColuna.titulo, artista: daColuna.artista, url };
+    return {
+      titulo: texto(m.titulo, 150),
+      artista: texto(m.artista, 150),
+      url,
+    };
+  });
   const musicas = musicasIA.length > 0 ? musicasIA : musicasDoContexto(similares);
 
   const urgencia = Number(dados.nivel_urgencia); // a IA às vezes manda "3" em vez de 3
@@ -199,6 +205,23 @@ function urlPermitida(valor, urlsPermitidas) {
   const segura = urlSegura(valor);
   if (!segura) return null;
   return urlsPermitidas.has(chaveUrl(segura)) ? segura : null;
+}
+
+// Mapeia as URLs das colunas musica_url/video_url para o título do trecho no banco.
+// Como essas colunas não guardam o nome da música nem do artista, evitamos texto inventado pela IA.
+function mapaMusicasDasColunas(similares) {
+  const mapa = new Map();
+  for (const s of Array.isArray(similares) ? similares : []) {
+    if (!s || typeof s !== 'object') continue;
+    const titulo = texto(s.titulo, 150) || 'Sugestão de apoio';
+    for (const campo of [s.musica_url, s.video_url]) {
+      const url = urlSegura(campo);
+      if (!url) continue;
+      const chave = chaveUrl(url);
+      if (!mapa.has(chave)) mapa.set(chave, { titulo, artista: 'Sugestão da base' });
+    }
+  }
+  return mapa;
 }
 
 // Complemento: se a IA não trouxer músicas válidas mas o banco tiver musica_url ou video_url
