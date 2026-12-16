@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title><%= title %></title>
+		<script src="/javascripts/tema.js"></script>
+		<link rel="stylesheet" href="/stylesheets/style.css" />
+		<link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml" />
+	</head>
+	<body>
+		<main class="main policy">
+			<div class="policy-top">
+				<p><a href="/">← Voltar para a carta</a></p>
+				<button type="button" class="btn-tema" id="temaBtn" aria-label="Ativar modo claro">
+					<svg class="icon-sol" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="12" cy="12" r="4" />
+						<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+					</svg>
+					<svg class="icon-lua" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+					</svg>
+				</button>
+			</div>
+			<h1>Política de Privacidade</h1>
+			<p>Versão <%= versaoPolitica %>.</p>
+
+			<h2>Quem é responsável pelos dados</h2>
+			<p>
+				O Saúde em Linhas é um projeto acadêmico (Projeto Integrador, Senac).
+				Controlador: Grupo do curso técnico em Desenvolvimento.
+				Encarregado: Emerson Gabriel.
+				Contato para assuntos de privacidade:
+				<a href="mailto:saudeemlinhas@gmail.com">saudeemlinhas@gmail.com</a>.
+			</p>
+
+			<h2>O que tratamos</h2>
+			<ul>
+				<li>O texto da sua carta, <strong>por inteiro</strong> (até 2.000 caracteres). Ele pode conter informações sobre sua saúde, que a lei considera dados sensíveis.</li>
+				<li>Os primeiros 100 caracteres da resposta da inteligência artificial e o nível de urgência (1 a 3), ligados à carta.</li>
+				<li>A data do envio (só o dia, sem o horário) e a versão desta política que você aceitou, ligadas à carta.</li>
+				<li>O nome, a categoria e o nível de risco de emoções identificadas, guardados em uma lista separada, sem ligação com a carta.</li>
+				<li>O endereço IP, que a hospedagem recebe para entregar a página, como em qualquer site. Nós o usamos só na memória do servidor: por cerca de um minuto para limitar envios repetidos e, ao abrir a página inicial, para gerar um código embaralhado diário de visitantes únicos (detalhes em "Cookies e métricas"). Não gravamos o IP em claro no banco de dados nem nos nossos registros.</li>
+			</ul>
+			<p>
+				Não pedimos nome, e-mail nem cadastro. Isso não garante anonimato: o que você escrever
+				pode identificar você ou outras pessoas. Evite nomes, empresa, cargo e datas.
+			</p>
+
+			<h2>Para que usamos e com qual base legal</h2>
+			<p>
+				Usamos a carta para gerar a resposta e as recomendações e para guardar o registro para
+				análise do projeto. A base legal é o seu consentimento específico e destacado
+				(LGPD, art. 11, I). Sem ele, a carta não é salva nem enviada.
+			</p>
+
+			<h2>Com quem compartilhamos e envio para fora do Brasil</h2>
+			<ul>
+				<li>OpenAI, que recebe o texto da carta (para escrever a resposta e para buscar material de referência): empresa dos Estados Unidos; o texto é processado nos EUA. Segundo a política da OpenAI, o texto enviado pela API não é usado para treinar os modelos e pode ser guardado por até 30 dias, só para identificar abuso, e depois é apagado (<a href="https://openai.com/enterprise-privacy/" target="_blank" rel="noopener noreferrer">fonte</a>).</li>
+				<li>Neon, que hospeda o banco de dados onde a carta fica guardada: servidores em Ohio, nos EUA.</li>
+				<li>Hospedagem da aplicação: Vercel, empresa dos Estados Unidos, em servidores nos EUA. A carta passa por eles, mas não fica guardada lá.</li>
+				<li>Google Fonts, que recebe dados de conexão (não o texto da carta) para carregar as fontes.</li>
+			</ul>
+			<p>
+				Ou seja, a carta é processada e fica guardada nos Estados Unidos. Por isso pedimos uma
+				autorização separada para o envio internacional (LGPD, art. 33, VIII).
+			</p>
+
+			<h2>Por quanto tempo guardamos</h2>
+			<p>
+				6 meses. Uma rotina automática roda todos os dias e apaga as cartas que passaram desse
+				prazo, junto com tudo o que está ligado a elas. A lista de emoções, que não tem ligação
+				com nenhuma carta, não é apagada. A carta é salva mesmo quando a resposta da inteligência
+				artificial falha.
+			</p>
+
+			<h2>Seus direitos</h2>
+			<p>
+				Pela LGPD (art. 18), você pode pedir confirmação do tratamento, acesso, correção,
+				anonimização, bloqueio ou eliminação, portabilidade, informações sobre compartilhamento
+				e revogar o consentimento, sem custo. Você também pode reclamar à
+				<a href="https://www.gov.br/anpd" target="_blank" rel="noopener noreferrer">ANPD</a>.
+			</p>
+			<p>
+				Como não há cadastro, para localizar sua carta precisaremos de informações como um
+				trecho do texto e o dia aproximado do envio. Sem isso, pode não ser possível localizá-la.
+			</p>
+
+			<h2>Gravação por voz</h2>
+			<p>
+				Se você usar a gravação por voz, o áudio serve só para você não precisar digitar: ele é transcrito enquanto você fala e o texto aparece no campo da carta, para você revisar antes de enviar. O áudio não é salvo no nosso servidor nem no banco de dados. A transcrição é feita pela OpenAI, nos Estados Unidos, que, segundo a própria empresa, não guarda o áudio nem o usa para treinar seus modelos (<a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener noreferrer">fonte, em inglês</a>).
+			</p>
+			<p>
+				<strong>Conexão direta com a OpenAI:</strong> para o texto aparecer enquanto você fala, o seu navegador envia o áudio direto para a OpenAI, sem passar pelo nosso servidor. Por isso, durante a gravação, a OpenAI recebe também o <strong>endereço IP</strong> da sua conexão, como acontece com qualquer site que o navegador acessa. Nosso servidor só cria uma autorização temporária, que vale por poucos segundos, e não recebe o áudio nesse modo.
+			</p>
+			<p>
+				Se a transcrição ao vivo não funcionar no seu navegador, a página usa o modo antigo: o áudio gravado passa pelo nosso servidor, que o envia à OpenAI e o descarta logo depois. Nesse caso a OpenAI não recebe o seu IP. Se preferir que a OpenAI não receba o seu IP, escreva a carta em vez de gravar.
+			</p>
+
+			<h2>Aceite e tema guardados no seu navegador</h2>
+			<p>
+				Seu aceite fica salvo neste navegador, com a versão da política, para você não precisar
+				marcar de novo. Ao enviar uma carta, a versão aceita também é salva junto dela. Se a política
+				mudar, pedimos de novo. O link "Revogar consentimento", no rodapé, apaga esse aceite,
+				mas não apaga cartas já enviadas. Para isso, use o contato acima.
+			</p>
+			<p>
+				Se você trocar entre o modo claro e o escuro, essa preferência também fica salva só neste
+				navegador. Ela não é enviada ao nosso servidor, e revogar o consentimento não a apaga.
+			</p>
+
+			<h2>Cookies e métricas</h2>
+			<p>
+				Não usamos Google Analytics, cookies de rastreamento nem identificamos o seu navegador.
+			</p>
+			<p>
+				Para acompanhar o funcionamento do Saúde em Linhas, contamos quantas vezes a página inicial
+				é aberta, quantas cartas são enviadas, quantas vezes a gravação por voz é usada, quantas
+				vezes a inteligência artificial falha e quantas cartas recebem cada nível de urgência e
+				cada categoria de emoção. Esses números são guardados apenas como totais somados por dia,
+				sem o texto da sua carta e sem indicar quem fez o quê, e permanecem no banco para
+				acompanharmos a evolução do projeto. Contagens muito pequenas (menos de 5) ficam ocultas
+				nos relatórios padrão.
+			</p>
+			<p>
+				Para estimar quantas pessoas diferentes visitam o site em um dia, usamos o seu endereço IP
+				na memória do servidor para gerar um código embaralhado (hash) com uma chave aleatória que
+				muda todos os dias. Pela LGPD, esse código é um dado <strong>pseudonimizado</strong>
+				(não anônimo), porque enquanto a chave do dia existir no banco seria tecnicamente possível
+				testar um IP conhecido contra ela. Por isso, tanto a chave quanto os códigos do dia anterior
+				são apagados na virada do dia e também por uma rotina diária automática. Como o cálculo usa
+				apenas o IP, pessoas na mesma rede (como escola ou empresa) contam como uma só, então o
+				número é aproximado.
+			</p>
+			<p>
+				Esta seção trata apenas das métricas de uso. Servidores e provedores de hospedagem podem
+				manter registros técnicos próprios, como o IP, segundo as regras deles.
+			</p>
+
+			<h2>Em caso de crise</h2>
+			<p>
+				Este site não é atendimento de emergência e ninguém acompanha as cartas em tempo real.
+				Ligue <a href="tel:188">188 (CVV)</a>, gratuito, 24 horas. Em risco imediato, ligue
+				<a href="tel:192">192 (SAMU)</a>.
+			</p>
+		</main>
+	</body>
+</html>
