@@ -5,11 +5,16 @@
 // script de ingestão. O áudio nunca é gravado em disco nem no banco.
 //
 // O provedor fica isolado aqui: trocar de IA mexe só neste arquivo.
-// Hoje: OpenAI (gpt-4o-mini-transcribe).
+// Hoje: OpenAI.
+//  - Arquivo inteiro (POST /transcrever, plano B, e script de ingestão): TRANSCRICAO_ARQUIVO_MODEL.
+//  - Ao vivo (POST /transcrever/sessao → navegador direto na Realtime API): TRANSCRICAO_MODEL.
 const OpenAI = require('openai');
 const { baseURL, comPrazo } = require('./service.openai');
 
-const MODELO = process.env.TRANSCRICAO_MODEL || 'gpt-4o-mini-transcribe';
+// gpt-4o-mini-transcribe será desligado em 26/02/2027: trocar pelo substituto antes disso.
+const MODELO = process.env.TRANSCRICAO_ARQUIVO_MODEL || 'gpt-4o-mini-transcribe';
+// Modelo recomendado pela OpenAI para transcrição em tempo real (dez/2026)
+const MODELO_AO_VIVO = process.env.TRANSCRICAO_MODEL || 'gpt-live-transcribe';
 const IDIOMA = process.env.TRANSCRICAO_IDIOMA || 'pt';
 // O front desiste em 60 s, então o servidor precisa responder antes.
 const TRANSCRICAO_TIMEOUT_MS = Number(process.env.TRANSCRICAO_TIMEOUT_MS) || 45000;
@@ -110,8 +115,77 @@ async function transcrever(buffer, nomeArquivo, mimeType) {
   return String(texto || '').trim();
 }
 
+// ── Transcrição ao vivo ──────────────────────────────────────────────────────
+// O navegador fala direto com a OpenAI (a Vercel não mantém WebSocket aberto).
+// Aqui só se cria o token efêmero, com a sessão inteira definida pelo servidor:
+// só transcrição, idioma, modelo, formato do áudio e detecção de fala.
+const URL_AO_VIVO = 'wss://api.openai.com/v1/realtime?intent=transcription';
+const AMOSTRAGEM_AO_VIVO = 24000; // a API só aceita PCM16 mono em 24 kHz
+const LIMITE_AO_VIVO_SEGUNDOS = 180;
+const SESSAO_TIMEOUT_MS = 10000;
+
+// Vida do token: o mínimo que a OpenAI aceita é 10 s (máximo 7200 s).
+// Ele só precisa durar até o navegador abrir a conexão, logo depois de recebê-lo.
+function segundosDoToken() {
+  const n = Number(process.env.TRANSCRICAO_TOKEN_SEGUNDOS);
+  return Number.isInteger(n) ? Math.min(Math.max(n, 10), 60) : 10;
+}
+
+// O gpt-live-transcribe não aceita detecção de fala no servidor (server_vad/semantic_vad):
+// o fim de cada trecho é detectado no navegador, com os parâmetros definidos aqui.
+const VAD_AO_VIVO = Object.freeze({
+  limiar: 0.015,    // volume (RMS de 0 a 1) a partir do qual conta como fala
+  silencio_ms: 700, // pausa que encerra um trecho
+});
+
+function configuracaoTranscricao() {
+  const config = { model: MODELO_AO_VIVO };
+  // gpt-live-transcribe usa "languages" (lista); os demais modelos usam "language"
+  if (MODELO_AO_VIVO.startsWith('gpt-live')) config.languages = [IDIOMA];
+  else config.language = IDIOMA;
+  return config;
+}
+
+/**
+ * Cria um token efêmero para uma sessão de transcrição ao vivo.
+ * Nunca devolve nem registra a chave da API. O token também não pode ir para log.
+ * @returns {Promise<{ token: string, expira_em: number|null }>}
+ * @throws {ErroTranscricao} status 502 quando a OpenAI falha
+ */
+async function criarSessaoAoVivo() {
+  let resposta;
+  try {
+    resposta = await comPrazo(SESSAO_TIMEOUT_MS, opcoes => obterCliente().realtime.clientSecrets.create({
+      expires_after: { anchor: 'created_at', seconds: segundosDoToken() },
+      session: {
+        type: 'transcription',
+        audio: {
+          input: {
+            format: { type: 'audio/pcm', rate: AMOSTRAGEM_AO_VIVO },
+            noise_reduction: { type: 'near_field' },
+            transcription: configuracaoTranscricao(),
+            turn_detection: null,
+          },
+        },
+      },
+    }, opcoes));
+  } catch (err) {
+    // comPrazo() já descarta a mensagem do provedor (mantém só prazo ou status/código)
+    throw new ErroTranscricao(`Falha ao criar a sessão ao vivo: ${err.message}`, 502);
+  }
+
+  const token = typeof resposta?.value === 'string' ? resposta.value : '';
+  if (!token) throw new ErroTranscricao('A OpenAI não devolveu o token da sessão.', 502);
+  return { token, expira_em: Number.isInteger(resposta.expires_at) ? resposta.expires_at : null };
+}
+
 module.exports = {
   transcrever,
+  criarSessaoAoVivo,
+  URL_AO_VIVO,
+  AMOSTRAGEM_AO_VIVO,
+  LIMITE_AO_VIVO_SEGUNDOS,
+  VAD_AO_VIVO,
   ErroTranscricao,
   TAMANHO_MAXIMO,
   FORMATOS_ACEITOS: Object.keys(EXTENSOES),

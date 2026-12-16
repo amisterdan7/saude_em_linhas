@@ -7,7 +7,14 @@
 // Nunca registrar em log o conteúdo do áudio nem da transcrição: só metadados.
 
 const multer = require('multer');
-const { transcrever } = require('../services/service.transcricao');
+const {
+  transcrever,
+  criarSessaoAoVivo,
+  URL_AO_VIVO,
+  AMOSTRAGEM_AO_VIVO,
+  LIMITE_AO_VIVO_SEGUNDOS,
+  VAD_AO_VIVO,
+} = require('../services/service.transcricao');
 const { VERSAO_POLITICA } = require('../services/service.policy');
 
 const TAMANHO_MAXIMO = 4 * 1024 * 1024; // 4 MB (Vercel limita o corpo em 4,5 MB)
@@ -23,6 +30,7 @@ const MENSAGENS = {
   politica: 'A Política de Privacidade mudou. Recarregue a página e aceite novamente.',
   vazio: 'Não consegui entender o áudio. Tente gravar de novo, falando perto do microfone.',
   provedor: 'Não foi possível transcrever o áudio agora. Tente de novo em alguns minutos ou escreva sua carta.',
+  sessao: 'Não foi possível iniciar a transcrição ao vivo agora. Use a gravação normal ou escreva sua carta.',
 };
 
 // "audio/webm;codecs=opus" → "audio/webm"
@@ -96,9 +104,42 @@ async function transcreverAudio(req, res) {
   return res.json({ texto: texto.slice(0, MAX_CARACTERES), cortado });
 }
 
+// POST /transcrever/sessao: cria o token efêmero para o navegador transcrever ao vivo,
+// falando direto com a OpenAI. Devolve só o token e os dados da sessão, nunca a chave da API.
+// O token não vai para log; a resposta não pode ficar em cache.
+async function criarSessao(req, res) {
+  const { consentimento, consentimento_internacional, versao_politica } = req.body || {};
+
+  // LGPD: mesmos aceites do POST /relato (aqui o corpo é JSON, então são booleanos)
+  if (consentimento !== true || consentimento_internacional !== true)
+    return res.status(400).json({ erro: MENSAGENS.consentimento });
+
+  if (versao_politica !== VERSAO_POLITICA)
+    return res.status(400).json({ erro: MENSAGENS.politica });
+
+  let sessao;
+  try {
+    sessao = await criarSessaoAoVivo();
+  } catch (err) {
+    console.error('[AUDIO] sessão ao vivo falhou:', err.status || '-', err.name || '-');
+    return res.status(502).json({ erro: MENSAGENS.sessao });
+  }
+
+  res.set('Cache-Control', 'no-store');
+  return res.json({
+    token: sessao.token,
+    expira_em: sessao.expira_em,
+    url: URL_AO_VIVO,
+    amostragem: AMOSTRAGEM_AO_VIVO,
+    limite_segundos: LIMITE_AO_VIVO_SEGUNDOS,
+    vad: VAD_AO_VIVO,
+  });
+}
+
 module.exports = {
   receberAudio,
   transcreverAudio,
+  criarSessao,
   TAMANHO_MAXIMO,
   TIPOS_ACEITOS,
   MENSAGENS,

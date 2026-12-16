@@ -10,7 +10,7 @@ const MAX_LINKS = 2;
 
 const SYSTEM_PROMPT = `Você é um assistente de apoio emocional empático e acolhedor.
 Analise o relato e responda SOMENTE com JSON válido, sem markdown, sem texto fora do JSON.
-Priorize recomendar as músicas, livros, links e condutas presentes no CONTEXTO RAG recuperado do banco de dados, caso seja fornecido.
+Quando houver CONTEXTO RAG, aproveite as condutas e os recursos presentes nele.
 Use exatamente esta estrutura:
 
 {
@@ -22,19 +22,19 @@ Use exatamente esta estrutura:
     "nivel_risco": "baixo"
   },
   "musicas": [
-    { "titulo": "Nome da música", "artista": "Nome do artista", "url": "https://open.spotify.com/..." },
-    { "titulo": "Nome da música", "artista": "Nome do artista", "url": "https://www.youtube.com/..." },
-    { "titulo": "Nome da música", "artista": "Nome do artista", "url": "https://open.spotify.com/..." }
+    { "titulo": "título da música como aparece no CONTEXTO RAG", "artista": "artista como aparece no CONTEXTO RAG", "url": "URL exata copiada do CONTEXTO RAG" }
   ],
   "livros": [
-    { "titulo": "Nome do livro", "autor": "Nome do autor", "descricao": "Uma frase sobre o livro" },
-    { "titulo": "Nome do livro", "autor": "Nome do autor", "descricao": "Uma frase sobre o livro" }
+    { "titulo": "título real de um livro sobre o tema do relato", "autor": "autor real do livro", "descricao": "uma frase explicando por que o livro ajuda neste relato" }
   ],
   "links": [
-    { "titulo": "Nome do recurso", "descricao": "O que é", "url": "https://..." },
-    { "titulo": "Nome do recurso", "descricao": "O que é", "url": "https://..." }
+    { "titulo": "título do recurso como aparece no CONTEXTO RAG", "descricao": "breve descrição do recurso", "url": "URL exata copiada do CONTEXTO RAG" }
   ]
 }
+
+Regras para recomendações:
+- musicas e links: use só URLs que aparecem no CONTEXTO RAG (nos campos Música (URL), Vídeo (URL) ou no texto dos trechos), copiadas exatamente. Nunca invente nem modifique URLs. Sem URL adequada no contexto, deixe a lista vazia ([]).
+- livros: sempre sugira 1 ou 2 livros reais (título, autor e uma breve descrição), de preferência os do CONTEXTO RAG. Livro não tem URL.
 
 Regras para nivel_urgencia:
 - 1 (normal): relato cotidiano, sem sinais de crise
@@ -50,17 +50,19 @@ Nunca use nomes pessoais. Nunca faça diagnósticos clínicos.`;
 
 async function analisarRelato(conteudo) {
   // Busca os chunks do data.md mais similares no PostgreSQL via service.openai.js
+  let similares = [];
   let contextoRAG = '';
   try {
-    const similares = await openaiService.buscarContextoSimilar(conteudo, 3);
+    const encontrados = await openaiService.buscarContextoSimilar(conteudo, 3);
+    similares = Array.isArray(encontrados) ? encontrados : [];
     if (similares.length > 0) {
-      contextoRAG = similares
-        .map(s => `[Fonte: ${s.openai_file_id || 'DB'} | Sim: ${Number(s.similaridade).toFixed(2)}]\n${s.conteudo}`)
-        .join('\n\n');
+      contextoRAG = similares.map(formatarTrechoRAG).join('\n\n');
     }
   } catch (err) {
     console.warn('Aviso: Busca RAG indisponível no momento, seguindo com análise padrão:', err.message);
   }
+
+  const urlsPermitidas = extrairUrlsPermitidas(similares);
 
   const promptUsuario = contextoRAG
     ? `CONTEXTO RAG RECUPERADO DO BANCO:\n${contextoRAG}\n\nRELATO DO USUÁRIO:\n${conteudo}`
@@ -73,12 +75,12 @@ async function analisarRelato(conteudo) {
 
   // Resposta inválida: tenta de novo uma vez e, se falhar, devolve a carta padrão.
   // Se a IA nem responder na 1ª tentativa (timeout, rede, erro HTTP), o erro sobe e vira 502.
-  const analise = interpretarResposta(await openaiService.conversarEmJson(mensagens));
+  const analise = interpretarResposta(await openaiService.conversarEmJson(mensagens), urlsPermitidas, similares);
   if (analise) return analise;
 
   console.warn('[IA] resposta inválida, tentando de novo');
   try {
-    const segunda = interpretarResposta(await openaiService.conversarEmJson(mensagens));
+    const segunda = interpretarResposta(await openaiService.conversarEmJson(mensagens), urlsPermitidas, similares);
     if (segunda) return segunda;
     console.warn('[IA] resposta inválida de novo, usando a carta padrão');
   } catch (err) {
@@ -87,8 +89,27 @@ async function analisarRelato(conteudo) {
   return cartaPadrao();
 }
 
+function formatarTrechoRAG(s) {
+  const sim = s.similaridade != null && Number.isFinite(Number(s.similaridade))
+    ? Number(s.similaridade).toFixed(2)
+    : '-';
+  const linhas = [`[Fonte: ${s.openai_file_id || 'DB'} | Sim: ${sim}]`];
+  const titulo = texto(s.titulo, 150);
+  const categoria = texto(s.categoria, 100);
+  const conteudo = typeof s.conteudo === 'string' ? s.conteudo.trim() : '';
+  const musicaUrl = urlSegura(s.musica_url);
+  const videoUrl = urlSegura(s.video_url);
+
+  if (titulo) linhas.push(`Título: ${titulo}`);
+  if (categoria) linhas.push(`Categoria: ${categoria}`);
+  if (conteudo) linhas.push(conteudo);
+  if (musicaUrl) linhas.push(`Música (URL): ${musicaUrl}`);
+  if (videoUrl) linhas.push(`Vídeo (URL): ${videoUrl}`);
+  return linhas.join('\n');
+}
+
 // Converte o texto da IA na análise já limpa. Devolve null se não der para aproveitar.
-function interpretarResposta(bruto) {
+function interpretarResposta(bruto, urlsPermitidas = new Set(), similares = []) {
   let dados;
   try {
     dados = JSON.parse(bruto.replace(/```json|```/g, '').trim());
@@ -99,6 +120,19 @@ function interpretarResposta(bruto) {
   const conselho = texto(dados?.conselho, 6000);
   if (!conselho) return null;
 
+  const colunasMusica = mapaMusicasDasColunas(similares);
+  const musicasIA = recomendacoes(dados.musicas, MAX_MUSICAS, m => {
+    const url = urlPermitida(m.url, urlsPermitidas);
+    const daColuna = url ? colunasMusica.get(chaveUrl(url)) : null;
+    if (daColuna) return { titulo: daColuna.titulo, artista: daColuna.artista, url };
+    return {
+      titulo: texto(m.titulo, 150),
+      artista: texto(m.artista, 150),
+      url,
+    };
+  });
+  const musicas = musicasIA.length > 0 ? musicasIA : musicasDoContexto(similares);
+
   const urgencia = Number(dados.nivel_urgencia); // a IA às vezes manda "3" em vez de 3
   return {
     conselho,
@@ -108,14 +142,12 @@ function interpretarResposta(bruto) {
       categoria:   umDe(CATEGORIAS, dados.emocao?.categoria, 'geral'),
       nivel_risco: umDe(RISCOS, dados.emocao?.nivel_risco, 'baixo'),
     },
-    musicas: recomendacoes(dados.musicas, MAX_MUSICAS, m => ({
-      titulo: texto(m.titulo, 150), artista: texto(m.artista, 150), url: urlSegura(m.url),
-    })),
+    musicas,
     livros: recomendacoes(dados.livros, MAX_LIVROS, l => ({
       titulo: texto(l.titulo, 150), autor: texto(l.autor, 150), descricao: texto(l.descricao, 300),
     })),
     links: recomendacoes(dados.links, MAX_LINKS, k => ({
-      titulo: texto(k.titulo, 150), descricao: texto(k.descricao, 300), url: urlSegura(k.url),
+      titulo: texto(k.titulo, 150), descricao: texto(k.descricao, 300), url: urlPermitida(k.url, urlsPermitidas),
     })),
   };
 }
@@ -139,6 +171,79 @@ function urlSegura(valor) {
   } catch {
     return null;
   }
+}
+
+function chaveUrl(url) {
+  return new URL(url).href;
+}
+
+function extrairUrlsDoTexto(conteudo) {
+  if (typeof conteudo !== 'string') return [];
+  const encontradas = conteudo.match(/https:\/\/[^\s<>()[\]"'`]+/gi) || [];
+  return encontradas.map(u => u.replace(/[.,;:!?]+$/, ''));
+}
+
+// Reúne todas as URLs https:// que vieram no contexto do RAG (colunas musica_url e video_url
+// mais URLs presentes no texto dos trechos).
+function extrairUrlsPermitidas(similares) {
+  const permitidas = new Set();
+  const adicionar = valor => {
+    const segura = urlSegura(valor);
+    if (segura) permitidas.add(chaveUrl(segura));
+  };
+
+  for (const s of Array.isArray(similares) ? similares : []) {
+    if (!s || typeof s !== 'object') continue;
+    adicionar(s.musica_url);
+    adicionar(s.video_url);
+    for (const url of extrairUrlsDoTexto(s.conteudo)) adicionar(url);
+  }
+  return permitidas;
+}
+
+function urlPermitida(valor, urlsPermitidas) {
+  const segura = urlSegura(valor);
+  if (!segura) return null;
+  return urlsPermitidas.has(chaveUrl(segura)) ? segura : null;
+}
+
+// Mapeia as URLs das colunas musica_url/video_url para o título do trecho no banco.
+// Como essas colunas não guardam o nome da música nem do artista, evitamos texto inventado pela IA.
+function mapaMusicasDasColunas(similares) {
+  const mapa = new Map();
+  for (const s of Array.isArray(similares) ? similares : []) {
+    if (!s || typeof s !== 'object') continue;
+    const titulo = texto(s.titulo, 150) || 'Sugestão de apoio';
+    for (const campo of [s.musica_url, s.video_url]) {
+      const url = urlSegura(campo);
+      if (!url) continue;
+      const chave = chaveUrl(url);
+      if (!mapa.has(chave)) mapa.set(chave, { titulo, artista: 'Sugestão da base' });
+    }
+  }
+  return mapa;
+}
+
+// Complemento: se a IA não trouxer músicas válidas mas o banco tiver musica_url ou video_url
+// nos trechos recuperados, usa apenas essas URLs do próprio banco.
+function musicasDoContexto(similares) {
+  const resultado = [];
+  const vistas = new Set();
+
+  for (const s of Array.isArray(similares) ? similares : []) {
+    if (!s || typeof s !== 'object') continue;
+    const titulo = texto(s.titulo, 150) || 'Sugestão de apoio';
+    for (const campo of [s.musica_url, s.video_url]) {
+      const url = urlSegura(campo);
+      if (!url) continue;
+      const chave = chaveUrl(url);
+      if (vistas.has(chave)) continue;
+      vistas.add(chave);
+      resultado.push({ titulo, artista: 'Sugestão da base', url });
+      if (resultado.length >= MAX_MUSICAS) return resultado;
+    }
+  }
+  return resultado;
 }
 
 // Limpa cada item, descarta os sem título ou com URL recusada e limita a quantidade

@@ -78,7 +78,8 @@ describe('Tarefa 8 — cabeçalhos de segurança (Helmet, CSP e Permissions-Poli
       expect(csp).toContain("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com");
       expect(csp).toContain('https://fonts.gstatic.com');
       expect(csp).toContain("img-src 'self' data:");
-      expect(csp).toContain("connect-src 'self'");
+      // só o próprio site e o WebSocket da OpenAI (transcrição ao vivo)
+      expect(csp).toMatch(/connect-src 'self' wss:\/\/api\.openai\.com(;|$)/);
       expect(csp).toContain("media-src 'self' blob:");
       expect(csp).toContain("object-src 'none'");
       expect(csp).toContain("base-uri 'self'");
