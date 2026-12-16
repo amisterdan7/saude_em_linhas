@@ -21,6 +21,10 @@ function criarApp(statusRelato, respostaRelato) {
   app.use(middlewareMetricas);
   app.post('/relato', (req, res) => res.status(statusRelato).json(respostaRelato));
   app.post('/transcrever', (req, res) => res.status(200).json({ texto: 'transcrito' }));
+  app.post('/transcrever/sessao', (req, res) => {
+    if (req.body?.consentimento !== true) return res.status(400).json({ erro: 'consentimento' });
+    return res.status(200).json({ token: 'token-secreto', expira_em: 0 });
+  });
   return app;
 }
 
@@ -102,5 +106,26 @@ describe('métricas de eventos', () => {
     expect(resultado.status).toBe(200);
     expect(metricas.registrarEvento.mock.calls).toEqual([['audio_usado']]);
     expect(JSON.stringify(metricas.registrarEvento.mock.calls)).not.toContain('conteúdo privado');
+  });
+
+  test('200 em /transcrever/sessao (modo ao vivo) registra audio_usado', async () => {
+    const app = criarApp(200, {});
+
+    const resultado = await request(app).post('/transcrever/sessao').send({ consentimento: true });
+    await aguardarMetricas();
+
+    expect(resultado.status).toBe(200);
+    expect(metricas.registrarEvento.mock.calls).toEqual([['audio_usado']]);
+    expect(JSON.stringify(metricas.registrarEvento.mock.calls)).not.toContain('token-secreto');
+  });
+
+  test('400 em /transcrever/sessao não conta uso do áudio', async () => {
+    const app = criarApp(200, {});
+
+    const resultado = await request(app).post('/transcrever/sessao').send({});
+    await aguardarMetricas();
+
+    expect(resultado.status).toBe(400);
+    expect(metricas.registrarEvento).not.toHaveBeenCalled();
   });
 });

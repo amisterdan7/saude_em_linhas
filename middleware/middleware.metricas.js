@@ -67,7 +67,9 @@ function middlewareMetricas(req, res, next) {
     Boolean(userAgent.trim()) &&
     !eRobo(userAgent);
   const eRelato = req.method === 'POST' && req.path === '/relato';
-  const eTranscricao = req.method === 'POST' && req.path === '/transcrever';
+  // Uso do áudio: o modo ao vivo começa em /transcrever/sessao; /transcrever é o plano B.
+  const eTranscricao =
+    req.method === 'POST' && (req.path === '/transcrever' || req.path === '/transcrever/sessao');
 
   if (!eAcesso && !eRelato && !eTranscricao) return next();
 
