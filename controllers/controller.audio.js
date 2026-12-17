@@ -48,9 +48,9 @@ const upload = multer({
   limits: {
     fileSize: TAMANHO_MAXIMO,
     files: 1,
-    fields: 5,
+    fields: 6,
     fieldSize: 100,
-    parts: 6,
+    parts: 7,
   },
   fileFilter(req, file, cb) {
     if (file.fieldname !== 'audio') return cb(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
@@ -73,10 +73,10 @@ function receberAudio(req, res, next) {
 }
 
 async function transcreverAudio(req, res) {
-  const { consentimento, consentimento_internacional, versao_politica } = req.body || {};
+  const { consentimento_ia, consentimento_internacional, aceite_politica, versao_politica } = req.body || {};
 
-  // LGPD: mesmos aceites do POST /relato (no multipart chegam como texto "true")
-  if (consentimento !== 'true' || consentimento_internacional !== 'true')
+  // LGPD: mesmos aceites obrigatórios do POST /relato (no multipart chegam como texto "true")
+  if (consentimento_ia !== 'true' || consentimento_internacional !== 'true' || aceite_politica !== 'true')
     return res.status(400).json({ erro: MENSAGENS.consentimento });
 
   if (versao_politica !== VERSAO_POLITICA)
@@ -108,10 +108,10 @@ async function transcreverAudio(req, res) {
 // falando direto com a OpenAI. Devolve só o token e os dados da sessão, nunca a chave da API.
 // O token não vai para log; a resposta não pode ficar em cache.
 async function criarSessao(req, res) {
-  const { consentimento, consentimento_internacional, versao_politica } = req.body || {};
+  const { consentimento_ia, consentimento_internacional, aceite_politica, versao_politica } = req.body || {};
 
-  // LGPD: mesmos aceites do POST /relato (aqui o corpo é JSON, então são booleanos)
-  if (consentimento !== true || consentimento_internacional !== true)
+  // LGPD: mesmos aceites obrigatórios do POST /relato (aqui o corpo é JSON, então são booleanos)
+  if (consentimento_ia !== true || consentimento_internacional !== true || aceite_politica !== true)
     return res.status(400).json({ erro: MENSAGENS.consentimento });
 
   if (versao_politica !== VERSAO_POLITICA)
