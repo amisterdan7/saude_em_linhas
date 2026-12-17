@@ -353,11 +353,12 @@ describe('Conformidade de CSP, segurança e contraste CSS', () => {
     expect(STYLE_CSS).toContain('--info-bg:');
     expect(STYLE_CSS).toContain('--confirm-border:');
     expect(STYLE_CSS).toMatch(/\.starter-confirm-actions\s+\.btn-small\s*\{[^}]*min-height:\s*44px/);
+    expect(STYLE_CSS).toMatch(/#resultAnchor,\s*#respTitle\s*\{[^}]*scroll-margin-top:\s*84px/);
   });
 });
 
 describe('Ajustes finos de UX — hierarquia de envio e limpeza de erro/offline anterior', () => {
-  test('#sendBtn usa .btn-send-muted abaixo de MIN_CHARS ou com #micReview aberto, mas continua clicável para validar', () => {
+  test('#sendBtn usa .btn-send-muted abaixo de MIN_CHARS e mantém destaque primário a partir de MIN_CHARS (mesmo com #micReview aberto)', () => {
     const env = criarAmbiente();
     envs.push(env);
     env.aceitarConsentimentos();
@@ -367,24 +368,26 @@ describe('Ajustes finos de UX — hierarquia de envio e limpeza de erro/offline 
     const micSlot = env.elements.get('micSlot');
     const micReview = env.elements.get('micReview');
 
-    // Inicialmente vazio (< 10 caracteres) → visual discreto, mas clicável
+    // Inicialmente vazio (< 10 caracteres) → visual discreto, mas clicável para disparar validação
     expect(sendBtn.classList.contains('btn-send-muted')).toBe(true);
     sendBtn.click();
     expect(env.elements.get('formError').classList.contains('hidden')).toBe(false);
 
-    // Ao atingir >= 10 caracteres sem #micReview → destaque primário completo
-    input.value = 'Texto válido com mais de dez caracteres.';
-    input.dispatchEvent({ type: 'input' });
-    expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+    // Iniciar gravação limpa o aviso de formulário ("Escreva pelo menos 10 caracteres")
+    micSlot.dispatchEvent({ type: 'saude:audio-iniciado' });
+    expect(env.elements.get('formError').classList.contains('hidden')).toBe(true);
 
-    // Enquanto #micReview está visível → #sendBtn volta ao estado discreto
+    // Enquanto #micReview está aberto e o texto segue abaixo de MIN_CHARS → #sendBtn continua discreto
     micReview.classList.remove('hidden');
     micSlot.dispatchEvent({ type: 'saude:audio-estado', detail: { estado: 'revisando' } });
     expect(sendBtn.classList.contains('btn-send-muted')).toBe(true);
 
-    // Ao sair da revisão com texto válido → destaque primário volta
-    micReview.classList.add('hidden');
-    micSlot.dispatchEvent({ type: 'saude:audio-estado', detail: { estado: 'parado' } });
+    // Ao atingir >= 10 caracteres → destaque primário completo mesmo se #micReview ainda estiver visível
+    input.value = 'Texto válido com mais de dez caracteres.';
+    input.dispatchEvent({ type: 'input' });
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+
+    micSlot.dispatchEvent({ type: 'saude:audio-estado', detail: { estado: 'revisando' } });
     expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
   });
 

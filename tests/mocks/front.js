@@ -74,7 +74,7 @@ class FakeElement {
   setSelectionRange() {}
 }
 
-function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = false, mobile = false } = {}) {
+function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = false, mobile = false, respeitarSampleRate = false } = {}) {
   const doc = {
     activeElement: null,
     body: null,
@@ -125,10 +125,11 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = fals
 
   const streams = [];
   const recorders = [];
-  let getUserMediaImpl = async () => {
+  const getUserMediaCalls = [];
+  let getUserMediaImpl = async (constraints) => {
     const tracks = [{ stop: jest.fn(), stopped: false }];
     tracks[0].stop = jest.fn(() => { tracks[0].stopped = true; });
-    const s = { getTracks: () => tracks };
+    const s = { getTracks: () => tracks, constraints };
     streams.push(s);
     return s;
   };
@@ -173,8 +174,9 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = fals
   let amplitudeAnalisador = 0;
 
   class FakeAudioContext {
-    constructor() {
-      this.sampleRate = 48000;
+    constructor(opcoes) {
+      this.opcoes = opcoes;
+      this.sampleRate = (respeitarSampleRate && opcoes?.sampleRate) || 48000;
       this.state = 'running';
       this.destination = {};
       this.audioWorklet = { addModule: jest.fn(async () => {}) };
@@ -312,7 +314,12 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = fals
     localStorage: localStorageMock,
     sessionStorage: sessionStorageMock,
     navigator: {
-      mediaDevices: { getUserMedia: (...a) => getUserMediaImpl(...a) },
+      mediaDevices: {
+        getUserMedia: (...a) => {
+          getUserMediaCalls.push(a[0]);
+          return getUserMediaImpl(...a);
+        },
+      },
       clipboard: { writeText: clipboardWriteMock },
     },
     document: doc,
@@ -354,8 +361,10 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = fals
   return {
     elements,
     document: doc,
+    window,
     streams,
     recorders,
+    getUserMediaCalls,
     sockets,
     contextos,
     nos,

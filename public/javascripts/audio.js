@@ -4,7 +4,7 @@
 // Dois modos:
 //  - Ao vivo (padrão): o navegador pede um token temporário ao nosso servidor
 //    (POST /transcrever/sessao) e manda o áudio direto para a OpenAI por WebSocket.
-//    O texto parcial aparece na linha "Ouvindo: …" e cada trecho concluído entra no fim da caixa.
+//    O texto em construção aparece direto na caixa da carta em tempo real, ordenado por item_id.
 //  - Plano B: sem suporte, se a sessão não abrir ou se a conexão cair, volta o fluxo antigo
 //    (MediaRecorder → OUVIR/REGRAVAR/TRANSCREVER → POST /transcrever).
 //
@@ -26,9 +26,68 @@
 	const AVISO_VOZ_KEY = "saude-em-linhas:aviso-voz";
 	const MENSAGEM_SILENCIO = "Nenhum som detectado — verifique se o microfone está ativo.";
 	const HOST_AO_VIVO = "wss://api.openai.com/";
+	const CONSTRAINTS_AUDIO = {
+		audio: {
+			channelCount: { ideal: 1 },
+			sampleRate: { ideal: 24000 },
+			echoCancellation: { ideal: true },
+			noiseSuppression: { ideal: true },
+			autoGainControl: { ideal: true },
+		},
+	};
 	// Ordem de preferência: Chrome/Android gravam webm, Safari/iPhone gravam mp4
 	const FORMATOS = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
 	const EXTENSOES = { "audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg" };
+
+	// ── DSP puro: conversão Float32 → PCM16 com anti-aliasing (box-filter / média ponderada) ──
+	function floatParaInt16(v) {
+		if (!Number.isFinite(v)) return 0;
+		const limitado = Math.max(-1, Math.min(1, v));
+		return limitado < 0 ? Math.round(limitado * 0x8000) : Math.round(limitado * 0x7fff);
+	}
+
+	function reamostrarParaPcm16(amostras, origem, destino) {
+		if (!amostras || !amostras.length || !(origem > 0) || !(destino > 0)) return new Int16Array(0);
+		if (origem === destino) {
+			const pcm = new Int16Array(amostras.length);
+			for (let i = 0; i < amostras.length; i++) pcm[i] = floatParaInt16(amostras[i]);
+			return pcm;
+		}
+		const tamanho = Math.floor((amostras.length * destino) / origem);
+		const pcm = new Int16Array(tamanho);
+		if (origem > destino) {
+			// Downsampling com filtro anti-aliasing (média ponderada exata na janela de origem)
+			const razao = origem / destino;
+			for (let i = 0; i < tamanho; i++) {
+				const ini = i * razao;
+				const fim = Math.min((i + 1) * razao, amostras.length);
+				const kIni = Math.floor(ini);
+				const kFim = Math.min(Math.ceil(fim) - 1, amostras.length - 1);
+				let soma = 0;
+				let pesoTotal = 0;
+				for (let k = kIni; k <= kFim; k++) {
+					const peso = Math.min(k + 1, fim) - Math.max(k, ini);
+					const val = Number.isFinite(amostras[k]) ? amostras[k] : 0;
+					soma += val * peso;
+					pesoTotal += peso;
+				}
+				pcm[i] = floatParaInt16(pesoTotal > 0 ? soma / pesoTotal : 0);
+			}
+			return pcm;
+		}
+		// Upsampling: interpolação linear simples
+		for (let i = 0; i < tamanho; i++) {
+			const pos = (i * origem) / destino;
+			const a = Math.floor(pos);
+			const b = Math.min(a + 1, amostras.length - 1);
+			const va = Number.isFinite(amostras[a]) ? amostras[a] : 0;
+			const vb = Number.isFinite(amostras[b]) ? amostras[b] : 0;
+			pcm[i] = floatParaInt16(va + (vb - va) * (pos - a));
+		}
+		return pcm;
+	}
+
+	window.saudeAudioDsp = { reamostrarParaPcm16 };
 
 	const $ = (id) => document.getElementById(id);
 	const slot = $("micSlot");
@@ -395,6 +454,9 @@
 		clearInterval(relogio);
 		relogio = null;
 		pararMedidorAudio();
+		if (aoVivo) {
+			if (aoVivo.ultimoSufixoInserido) trechosDaGravacao.push(aoVivo.ultimoSufixoInserido);
+		}
 		fecharAoVivo();
 		if (recorder) {
 			recorder.cancelada = true;
@@ -442,6 +504,17 @@
 		gravar();
 	}
 
+	async function obterMicrofone() {
+		try {
+			return await navigator.mediaDevices.getUserMedia(CONSTRAINTS_AUDIO);
+		} catch (err) {
+			if (err?.name === "OverconstrainedError") {
+				return navigator.mediaDevices.getUserMedia({ audio: true });
+			}
+			throw err;
+		}
+	}
+
 	// ── Gravar ──
 	async function gravar() {
 		if (pedindoPermissao || recorder || aoVivo || enviando || slot.inert || input.readOnly) return;
@@ -455,12 +528,17 @@
 		descartar();
 		mostrarMensagem("");
 
-		// O AudioContext nasce aqui, ainda dentro do clique: o Safari só libera o som assim
+		// O AudioContext nasce aqui, ainda dentro do clique: o Safari só libera o som assim.
+		// Preferimos 24 kHz nativo para evitar reamostragem quando o navegador suporta.
 		let contexto = null;
 		if (modoAoVivo) {
 			try {
 				const Classe = classeAudioContext();
-				contexto = new Classe();
+				try {
+					contexto = new Classe({ sampleRate: 24000 });
+				} catch {
+					contexto = new Classe();
+				}
 			} catch {
 				contexto = null;
 			}
@@ -469,7 +547,7 @@
 		const pedido = geracao;
 		let novoStream;
 		try {
-			novoStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			novoStream = await obterMicrofone();
 		} catch (err) {
 			contexto?.close().catch(() => {});
 			if (pedido !== geracao) return;
@@ -657,21 +735,78 @@
 		});
 	}
 
+	function normalizarVad(vad = {}) {
+		const limiarInicio =
+			typeof vad.limiar_inicio === "number"
+				? vad.limiar_inicio
+				: typeof vad.limiar === "number"
+					? vad.limiar
+					: 0.015;
+		const limiarFim =
+			typeof vad.limiar_fim === "number"
+				? vad.limiar_fim
+				: typeof vad.limiar === "number"
+					? vad.limiar * 0.6
+					: 0.009;
+		return {
+			limiar: limiarInicio,
+			limiar_inicio: limiarInicio,
+			limiar_fim: Math.min(limiarFim, limiarInicio),
+			silencio_ms: typeof vad.silencio_ms === "number" ? vad.silencio_ms : 1300,
+			pre_roll_ms: typeof vad.pre_roll_ms === "number" ? vad.pre_roll_ms : 350,
+			duracao_minima_fala_ms: typeof vad.duracao_minima_fala_ms === "number" ? vad.duracao_minima_fala_ms : 250,
+			duracao_maxima_trecho_ms:
+				typeof vad.duracao_maxima_trecho_ms === "number" ? vad.duracao_maxima_trecho_ms : 22000,
+		};
+	}
+
+	const FILA_CONEXAO_MAX_MS = 3000; // captura fala já durante o handshake da sessão/WebSocket
+
+	async function conectarWorklet(sessao, contexto) {
+		await contexto.audioWorklet.addModule("/javascripts/audio-pcm.js");
+		if (aoVivo !== sessao) return;
+		if (contexto.state === "suspended") await contexto.resume().catch(() => {});
+		const fonte = contexto.createMediaStreamSource(stream);
+		sessao.no = new AudioWorkletNode(contexto, "coletor-pcm");
+		sessao.no.port.onmessage = (e) => processarAudio(sessao, e.data);
+		// Ligado a um volume zero: alguns navegadores só processam o que chega à saída
+		const mudo = contexto.createGain();
+		mudo.gain.value = 0;
+		fonte.connect(sessao.no);
+		sessao.no.connect(mudo);
+		mudo.connect(contexto.destination);
+
+		if (ui.meter) ui.meter.classList.remove("hidden");
+		atualizarMedidorVisual(0);
+	}
+
 	async function iniciarAoVivo(pedido, contexto) {
 		const sessao = {
 			ws: null,
 			contexto,
 			no: null,
 			controle: new AbortController(),
-			parciais: new Map(), // item_id → texto parcial
+			turnos: new Map(), // item_id → { status: 'parcial' | 'concluido', texto: string } em ordem estrita
+			turnosCongelados: new Set(),
+			prefixoBase: input.value,
+			ultimoValorRenderizado: input.value,
+			ultimoSufixoInserido: "",
+			ultimoSufixoParcial: "",
+			teveTexto: false,
 			pendentes: 0, // trechos enviados (commit) que ainda não voltaram
 			falando: false,
-			ultimoSom: 0,
+			duracaoFalaMs: 0,
+			duracaoTrechoMs: 0,
+			silencioAcumuladoMs: 0,
+			preRoll: [], // ring buffer de pré-fala ({ pcm, duracaoMs })
+			preRollMs: 0,
+			filaConexao: [], // áudio capturado enquanto a sessão/WebSocket ainda está conectando
+			filaConexaoMs: 0,
 			audioDesdeCommit: false,
 			finalizando: false,
 			limite: false,
 			cortado: false,
-			vad: { limiar: 0.015, silencio_ms: 700 },
+			vad: normalizarVad(),
 			taxa: 24000,
 		};
 		aoVivo = sessao;
@@ -680,11 +815,17 @@
 		ui.stop.focus();
 		anunciar("Conectando a transcrição ao vivo.");
 
+		// Inicia a captura no AudioWorklet imediatamente em paralelo com o handshake da sessão/WebSocket,
+		// garantindo que a primeira palavra nunca se perca se a pessoa começar a falar logo ao clicar.
+		const promessaWorklet = conectarWorklet(sessao, contexto).catch((err) => {
+			throw err;
+		});
+
 		try {
 			const dados = await pedirSessao(sessao.controle);
 			if (aoVivo !== sessao) return;
 			sessao.taxa = dados.amostragem;
-			if (dados.vad && typeof dados.vad === "object") sessao.vad = { ...sessao.vad, ...dados.vad };
+			if (dados.vad && typeof dados.vad === "object") sessao.vad = normalizarVad(dados.vad);
 
 			sessao.ws = await abrirConexao(dados);
 			if (aoVivo !== sessao) {
@@ -699,24 +840,24 @@
 				cairParaPlanoB(sessao, "A transcrição ao vivo caiu.");
 			};
 
-			await contexto.audioWorklet.addModule("/javascripts/audio-pcm.js");
+			await promessaWorklet;
 			if (aoVivo !== sessao) return;
-			if (contexto.state === "suspended") await contexto.resume().catch(() => {});
-			const fonte = contexto.createMediaStreamSource(stream);
-			sessao.no = new AudioWorkletNode(contexto, "coletor-pcm");
-			sessao.no.port.onmessage = (e) => processarAudio(sessao, e.data);
-			// Ligado a um volume zero: alguns navegadores só processam o que chega à saída
-			const mudo = contexto.createGain();
-			mudo.gain.value = 0;
-			fonte.connect(sessao.no);
-			sessao.no.connect(mudo);
-			mudo.connect(contexto.destination);
+
+			// Drena qualquer áudio já capturado durante o handshake antes do fluxo normal
+			if (sessao.filaConexao.length) {
+				const fila = sessao.filaConexao;
+				sessao.filaConexao = [];
+				sessao.filaConexaoMs = 0;
+				for (const item of fila) {
+					processarBlocoConectado(sessao, item.amostras, item.origem);
+				}
+			}
 
 			// Modo ao vivo usa o RMS calculado em processarAudio() como fonte única do medidor e do silêncio
-			if (ui.meter) ui.meter.classList.remove("hidden");
-			atualizarMedidorVisual(0);
-			iniciarMonitorSilencio();
+			if (!teveSom) iniciarMonitorSilencio();
 		} catch (err) {
+			// Evita rejeição não tratada se o worklet também falhar depois do erro principal
+			promessaWorklet.catch(() => {});
 			if (aoVivo !== sessao || pedido !== geracao) return;
 			if (err instanceof ErroSessao && !err.planoB) {
 				fecharAoVivo();
@@ -732,13 +873,52 @@
 			return cairParaPlanoB(sessao, "A transcrição ao vivo não está disponível agora.");
 		}
 
-		anunciar("Transcrição ao vivo iniciada. Pode falar: o texto aparece enquanto você fala. O limite é de 3 minutos.");
+		anunciar("Transcrição ao vivo iniciada. Pode falar: o texto aparece na carta enquanto você fala. O limite é de 3 minutos.");
 	}
 
-	// Recebe ~40 ms de áudio do worklet: reamostra, converte para PCM16 e envia; também detecta pausas
+	function enviarPcm(sessao, pcm) {
+		if (!pcm || !pcm.length || !sessao.ws || sessao.ws.readyState !== 1) return;
+		const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+		let binario = "";
+		for (let i = 0; i < bytes.length; i += 0x8000) binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+		sessao.ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: btoa(binario) }));
+		sessao.audioDesdeCommit = true;
+	}
+
+	function armazenarPreRoll(sessao, pcm, duracaoMs) {
+		if (sessao.vad.pre_roll_ms <= 0) return;
+		sessao.preRoll.push({ pcm, duracaoMs });
+		sessao.preRollMs += duracaoMs;
+		while (sessao.preRoll.length > 1 && sessao.preRollMs - sessao.preRoll[0].duracaoMs >= sessao.vad.pre_roll_ms) {
+			const removido = sessao.preRoll.shift();
+			sessao.preRollMs -= removido.duracaoMs;
+		}
+	}
+
+	// Recebe blocos curtos do worklet: enquanto o WebSocket conecta, guarda em filaConexao; depois envia em tempo real
 	function processarAudio(sessao, amostras) {
+		if (aoVivo !== sessao || sessao.finalizando) return;
+		const origem = sessao.contexto?.sampleRate || 48000;
+
+		if (!sessao.ws || sessao.ws.readyState !== 1) {
+			let soma = 0;
+			for (let i = 0; i < amostras.length; i++) soma += amostras[i] * amostras[i];
+			registrarVolume(Math.sqrt(soma / Math.max(amostras.length, 1)));
+			const duracaoMs = (amostras.length / origem) * 1000;
+			sessao.filaConexao.push({ amostras, origem, duracaoMs });
+			sessao.filaConexaoMs += duracaoMs;
+			while (sessao.filaConexao.length > 1 && sessao.filaConexaoMs > FILA_CONEXAO_MAX_MS) {
+				const antigo = sessao.filaConexao.shift();
+				sessao.filaConexaoMs -= antigo.duracaoMs;
+			}
+			return;
+		}
+
+		processarBlocoConectado(sessao, amostras, origem);
+	}
+
+	function processarBlocoConectado(sessao, amostras, origem) {
 		if (aoVivo !== sessao || sessao.finalizando || !sessao.ws || sessao.ws.readyState !== 1) return;
-		const origem = sessao.contexto.sampleRate || 48000;
 		const destino = sessao.taxa;
 
 		let soma = 0;
@@ -746,38 +926,67 @@
 		const volume = Math.sqrt(soma / Math.max(amostras.length, 1));
 		registrarVolume(volume);
 
-		const tamanho = Math.floor((amostras.length * destino) / origem);
-		const pcm = new Int16Array(tamanho);
-		for (let i = 0; i < tamanho; i++) {
-			const pos = (i * origem) / destino;
-			const a = Math.floor(pos);
-			const b = Math.min(a + 1, amostras.length - 1);
-			const v = amostras[a] + (amostras[b] - amostras[a]) * (pos - a);
-			const limitado = Math.max(-1, Math.min(1, v));
-			pcm[i] = limitado < 0 ? limitado * 0x8000 : limitado * 0x7fff;
+		const pcm = reamostrarParaPcm16(amostras, origem, destino);
+		const duracaoBlocoMs = (amostras.length / origem) * 1000;
+
+		if (!sessao.falando) {
+			if (volume >= sessao.vad.limiar_inicio) {
+				sessao.falando = true;
+				sessao.duracaoFalaMs = duracaoBlocoMs;
+				sessao.duracaoTrechoMs = duracaoBlocoMs;
+				sessao.silencioAcumuladoMs = 0;
+				// Envia o pre-roll primeiro para nunca cortar a primeira sílaba
+				for (const item of sessao.preRoll) enviarPcm(sessao, item.pcm);
+				sessao.preRoll = [];
+				sessao.preRollMs = 0;
+				enviarPcm(sessao, pcm);
+			} else {
+				armazenarPreRoll(sessao, pcm, duracaoBlocoMs);
+			}
+			return;
 		}
 
-		const bytes = new Uint8Array(pcm.buffer);
-		let binario = "";
-		for (let i = 0; i < bytes.length; i += 0x8000) binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-		sessao.ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: btoa(binario) }));
-		sessao.audioDesdeCommit = true;
+		// Em fala ativa: envia continuamente e aplica histerese (limiar_fim) + limite de trecho contínuo
+		enviarPcm(sessao, pcm);
+		sessao.duracaoTrechoMs += duracaoBlocoMs;
 
-		// Detecção de fala no navegador (o modelo não aceita VAD no servidor): pausa longa fecha o trecho
-		const agora = Date.now();
-		if (volume >= sessao.vad.limiar) {
-			sessao.falando = true;
-			sessao.ultimoSom = agora;
-		} else if (sessao.falando && agora - sessao.ultimoSom >= sessao.vad.silencio_ms) {
-			fecharTrecho(sessao);
+		if (volume >= sessao.vad.limiar_fim) {
+			sessao.duracaoFalaMs += duracaoBlocoMs;
+			sessao.silencioAcumuladoMs = 0;
+			if (
+				sessao.vad.duracao_maxima_trecho_ms > 0 &&
+				sessao.duracaoTrechoMs >= sessao.vad.duracao_maxima_trecho_ms
+			) {
+				fecharTrecho(sessao);
+			}
+			return;
+		}
+
+		sessao.silencioAcumuladoMs += duracaoBlocoMs;
+		if (sessao.silencioAcumuladoMs >= sessao.vad.silencio_ms) {
+			if (sessao.duracaoFalaMs >= sessao.vad.duracao_minima_fala_ms) {
+				fecharTrecho(sessao);
+			} else {
+				// Ruído/clique muito curto: limpa o buffer sem disparar commit (evita alucinações)
+				sessao.ws.send(JSON.stringify({ type: "input_audio_buffer.clear" }));
+				sessao.falando = false;
+				sessao.audioDesdeCommit = false;
+				sessao.duracaoFalaMs = 0;
+				sessao.duracaoTrechoMs = 0;
+				sessao.silencioAcumuladoMs = 0;
+			}
 		}
 	}
 
-	function fecharTrecho(sessao) {
-		if (!sessao.falando || !sessao.audioDesdeCommit || !sessao.ws || sessao.ws.readyState !== 1) return;
+	function fecharTrecho(sessao, { forcar = false } = {}) {
+		if (!sessao.audioDesdeCommit || !sessao.ws || sessao.ws.readyState !== 1) return;
+		if (!forcar && (!sessao.falando || sessao.duracaoFalaMs < sessao.vad.duracao_minima_fala_ms)) return;
 		sessao.ws.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
 		sessao.falando = false;
 		sessao.audioDesdeCommit = false;
+		sessao.duracaoFalaMs = 0;
+		sessao.duracaoTrechoMs = 0;
+		sessao.silencioAcumuladoMs = 0;
 		sessao.pendentes += 1;
 	}
 
@@ -790,25 +999,46 @@
 			return;
 		}
 		switch (evento?.type) {
-			case "conversation.item.input_audio_transcription.delta": {
-				if (typeof evento.delta !== "string") return;
+			case "input_audio_buffer.committed": {
 				const id = String(evento.item_id || "");
-				sessao.parciais.set(id, (sessao.parciais.get(id) || "") + evento.delta);
-				mostrarParcial(sessao);
+				if (id && !sessao.turnosCongelados.has(id) && !sessao.turnos.has(id)) {
+					sessao.turnos.set(id, { status: "parcial", texto: "" });
+				}
+				return;
+			}
+			case "conversation.item.input_audio_transcription.delta": {
+				if (typeof evento.delta !== "string" || sessao.cortado) return;
+				const id = String(evento.item_id || "_padrao");
+				sincronizarEdicaoManual(sessao);
+				if (sessao.turnosCongelados.has(id)) return;
+				const atual = sessao.turnos.get(id) || { status: "parcial", texto: "" };
+				if (atual.status === "concluido") return;
+				sessao.turnos.set(id, { status: "parcial", texto: atual.texto + evento.delta });
+				renderizarAoVivo(sessao);
 				return;
 			}
 			case "conversation.item.input_audio_transcription.completed": {
-				sessao.parciais.delete(String(evento.item_id || ""));
+				const id = String(evento.item_id || "_padrao");
 				sessao.pendentes = Math.max(0, sessao.pendentes - 1);
-				acrescentarTrecho(sessao, typeof evento.transcript === "string" ? evento.transcript : "");
-				mostrarParcial(sessao);
+				sincronizarEdicaoManual(sessao);
+				if (!sessao.turnosCongelados.has(id) && !sessao.cortado) {
+					const limpo = typeof evento.transcript === "string" ? evento.transcript.trim() : "";
+					if (limpo) {
+						sessao.turnos.set(id, { status: "concluido", texto: limpo });
+					} else {
+						sessao.turnos.delete(id);
+					}
+					renderizarAoVivo(sessao);
+				}
 				if (sessao.finalizando && sessao.pendentes === 0) encerrarAoVivo(sessao);
 				return;
 			}
 			case "conversation.item.input_audio_transcription.failed": {
-				sessao.parciais.delete(String(evento.item_id || ""));
+				const id = String(evento.item_id || "_padrao");
+				sincronizarEdicaoManual(sessao);
+				sessao.turnos.delete(id);
 				sessao.pendentes = Math.max(0, sessao.pendentes - 1);
-				mostrarParcial(sessao);
+				renderizarAoVivo(sessao);
 				mostrarMensagem("Um trecho não pôde ser transcrito. Se faltar algo, complete digitando.", true);
 				if (sessao.finalizando && sessao.pendentes === 0) encerrarAoVivo(sessao);
 				return;
@@ -828,35 +1058,114 @@
 		}
 	}
 
-	function mostrarParcial(sessao) {
-		const texto = [...sessao.parciais.values()].join(" ").trim();
-		ui.live.textContent = texto ? `Ouvindo: ${texto}` : "";
+	function atualizarIndicadorAoVivo(sessao) {
+		let texto = "";
+		if (sessao.finalizando) {
+			texto = "Finalizando transcrição…";
+		} else {
+			for (const turno of sessao.turnos.values()) {
+				if (turno.status === "parcial" && turno.texto.trim()) {
+					texto = "Transcrevendo ao vivo…";
+					break;
+				}
+			}
+		}
+		if (ui.live.textContent !== texto) ui.live.textContent = texto;
 		ui.live.classList.toggle("hidden", !texto);
 	}
 
-	// Um trecho concluído vai para o fim da caixa. Nunca escreve parcial nem durante o envio da carta.
-	function acrescentarTrecho(sessao, texto) {
-		const limpo = texto.trim();
-		if (!limpo || sessao.cortado) return;
-		if (!podeEscrever()) return;
+	// Se a pessoa editou a carta manualmente durante a gravação, ancora o texto dela como novo prefixoBase
+	// e guarda os trechos já concluídos em trechosDaGravacao (preservando DESFAZER / DESCARTAR).
+	function sincronizarEdicaoManual(sessao) {
+		if (input.value === sessao.ultimoValorRenderizado) return;
+		const partesConcluidas = [];
+		const idsConcluidos = [];
+		for (const [id, turno] of sessao.turnos.entries()) {
+			if (turno.status === "concluido") {
+				idsConcluidos.push(id);
+				const limpo = turno.texto.trim();
+				if (limpo) partesConcluidas.push(limpo);
+			}
+		}
+		if (partesConcluidas.length) {
+			const sep = sessao.prefixoBase && !/\s$/.test(sessao.prefixoBase) ? " " : "";
+			trechosDaGravacao.push(`${sep}${partesConcluidas.join(" ")}`);
+		}
+		for (const id of idsConcluidos) {
+			sessao.turnosCongelados.add(id);
+			sessao.turnos.delete(id);
+		}
+		const valorAtual = input.value;
+		if (sessao.turnos.size > 0 && sessao.ultimoSufixoParcial && valorAtual.endsWith(sessao.ultimoSufixoParcial)) {
+			sessao.prefixoBase = valorAtual.slice(0, valorAtual.length - sessao.ultimoSufixoParcial.length);
+		} else {
+			for (const id of sessao.turnos.keys()) sessao.turnosCongelados.add(id);
+			sessao.turnos.clear();
+			sessao.prefixoBase = valorAtual;
+		}
+		sessao.ultimoValorRenderizado = valorAtual;
+		sessao.ultimoSufixoInserido = "";
+		sessao.ultimoSufixoParcial = "";
+	}
 
-		const atual = input.value;
-		const separador = atual && !/\s$/.test(atual) ? " " : "";
-		const espaco = MAX_CHARS - atual.length;
-		const novo = `${separador}${limpo}`;
-		const entra = novo.slice(0, Math.max(espaco, 0));
-		if (entra.trim()) {
-			// preserva o cursor de quem estiver digitando
-			const ini = input.selectionStart;
-			const fim = input.selectionEnd;
-			input.value = atual + entra;
-			trechosDaGravacao.push(entra);
-			input.dispatchEvent(new Event("input", { bubbles: true }));
-			if (typeof ini === "number" && typeof fim === "number" && typeof input.setSelectionRange === "function")
-				input.setSelectionRange(ini, fim);
+	// Renderiza turnos ordenados (parciais + concluídos) direto dentro de #letterInput
+	function renderizarAoVivo(sessao) {
+		if (!podeEscrever()) return;
+		sincronizarEdicaoManual(sessao);
+
+		const lista = [];
+		let somenteParciaisNoFim = [];
+		let viuParcial = false;
+		for (const turno of sessao.turnos.values()) {
+			const limpo = turno.texto.trim();
+			if (!limpo) continue;
+			lista.push(limpo);
+			if (turno.status === "parcial") {
+				viuParcial = true;
+				somenteParciaisNoFim.push(limpo);
+			} else if (viuParcial) {
+				// Há um concluído após parcial (fora de ordem): não arrisca fatiar parcial isolado
+				somenteParciaisNoFim = [];
+			}
 		}
 
-		if (entra.length < novo.length) {
+		const textoTurnos = lista.join(" ");
+		const base = sessao.prefixoBase;
+		const separador = base && textoTurnos && !/\s$/.test(base) ? " " : "";
+		const sufixoCompleto = textoTurnos ? `${separador}${textoTurnos}` : "";
+		const espaco = Math.max(MAX_CHARS - base.length, 0);
+		const sufixoCoberto = sufixoCompleto.slice(0, espaco);
+		const novoValor = base + sufixoCoberto;
+
+		if (somenteParciaisNoFim.length && sufixoCoberto.length === sufixoCompleto.length) {
+			const textoParcialFim = somenteParciaisNoFim.join(" ");
+			const temAntes = lista.length > somenteParciaisNoFim.length || Boolean(base && !/\s$/.test(base));
+			sessao.ultimoSufixoParcial = `${temAntes ? " " : ""}${textoParcialFim}`;
+		} else {
+			sessao.ultimoSufixoParcial = "";
+		}
+
+		if (input.value !== novoValor) {
+			const ini = input.selectionStart;
+			const fim = input.selectionEnd;
+			const estavaNoFim = typeof ini === "number" && ini === input.value.length && fim === input.value.length;
+			input.value = novoValor;
+			sessao.ultimoValorRenderizado = novoValor;
+			sessao.ultimoSufixoInserido = sufixoCoberto;
+			if (sufixoCoberto.trim()) sessao.teveTexto = true;
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+			if (typeof ini === "number" && typeof fim === "number" && typeof input.setSelectionRange === "function") {
+				if (estavaNoFim) input.setSelectionRange(novoValor.length, novoValor.length);
+				else input.setSelectionRange(Math.min(ini, novoValor.length), Math.min(fim, novoValor.length));
+			}
+		} else {
+			sessao.ultimoValorRenderizado = novoValor;
+			sessao.ultimoSufixoInserido = sufixoCoberto;
+		}
+
+		atualizarIndicadorAoVivo(sessao);
+
+		if (sufixoCoberto.length < sufixoCompleto.length && !sessao.cortado) {
 			sessao.cortado = true;
 			const aviso = "A carta chegou a 2000 caracteres e o final da fala foi cortado. A gravação foi encerrada.";
 			mostrarMensagem(aviso, true);
@@ -865,24 +1174,43 @@
 		}
 	}
 
+	function descartarParciaisAtivos(sessao) {
+		let removeu = false;
+		for (const [id, turno] of [...sessao.turnos.entries()]) {
+			if (turno.status === "parcial") {
+				sessao.turnos.delete(id);
+				removeu = true;
+			}
+		}
+		if (removeu) renderizarAoVivo(sessao);
+	}
+
+	function consolidarTrechosSessao(sessao) {
+		if (sessao.ultimoSufixoInserido) {
+			trechosDaGravacao.push(sessao.ultimoSufixoInserido);
+			sessao.ultimoSufixoInserido = "";
+		}
+	}
+
 	// PARAR: solta o microfone na hora, fecha o último trecho e espera as respostas que faltam
 	function pararAoVivo(limite) {
 		const sessao = aoVivo;
 		if (!sessao || sessao.finalizando) return;
 		sessao.limite = limite;
-		fecharTrecho(sessao);
+		fecharTrecho(sessao, { forcar: true });
 		sessao.finalizando = true;
 		desligarAudio(sessao);
 		soltarMicrofone();
 		mostrarEstado("parado");
 		if (sessao.pendentes === 0 || !sessao.ws) return encerrarAoVivo(sessao);
-		ui.live.textContent = "Ouvindo: terminando o último trecho…";
-		ui.live.classList.remove("hidden");
+		atualizarIndicadorAoVivo(sessao);
 		sessao.espera = setTimeout(() => encerrarAoVivo(sessao), FINALIZAR_MS);
 	}
 
 	function encerrarAoVivo(sessao) {
 		if (aoVivo !== sessao) return;
+		descartarParciaisAtivos(sessao);
+		consolidarTrechosSessao(sessao);
 		fecharAoVivo();
 		mostrarEstado("parado");
 		if (sessao.cortado) return;
@@ -930,7 +1258,11 @@
 				sessao.ws.close();
 			} catch {}
 		}
-		sessao.parciais.clear();
+		sessao.turnos.clear();
+		sessao.preRoll = [];
+		sessao.preRollMs = 0;
+		sessao.filaConexao = [];
+		sessao.filaConexaoMs = 0;
 		ui.live.textContent = "";
 		ui.live.classList.add("hidden");
 	}
@@ -939,6 +1271,8 @@
 	function cairParaPlanoB(sessao, motivo) {
 		if (aoVivo !== sessao) return;
 		const estavaParando = sessao.finalizando;
+		descartarParciaisAtivos(sessao);
+		consolidarTrechosSessao(sessao);
 		fecharAoVivo();
 		modoAoVivo = false;
 

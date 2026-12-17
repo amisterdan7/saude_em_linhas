@@ -1430,8 +1430,9 @@ h2.resp-label,
 }
 
 /* ── Resposta offline e botão de pular ── */
-#resultAnchor {
- scroll-margin-top: 68px;
+#resultAnchor,
+#respTitle {
+ scroll-margin-top: 84px;
 }
 .result-grid.single {
  grid-template-columns: 1fr;

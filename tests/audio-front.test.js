@@ -396,7 +396,7 @@ describe('resiliência de voz, telemetria visual e aviso Just-in-Time', () => {
     expect(env3.elements.get('letterInput').value).toBe('Transcrição recuperada.');
   });
 
-  test('na revisão do áudio (#micReview visível), #sendBtn fica discreto (.btn-send-muted) e retoma destaque após TRANSCREVER', async () => {
+  test('na revisão do áudio com caixa vazia, #sendBtn fica discreto (.btn-send-muted) e ganha destaque após TRANSCREVER', async () => {
     const env = criarAmbiente();
     envs.push(env);
     env.aceitarConsentimentos();
@@ -405,11 +405,8 @@ describe('resiliência de voz, telemetria visual e aviso Just-in-Time', () => {
       json: async () => ({ texto: 'Transcrição concluída com mais de dez caracteres.', cortado: false }),
     });
 
-    const input = env.elements.get('letterInput');
     const sendBtn = env.elements.get('sendBtn');
-    input.value = 'Texto anterior já suficiente para enviar.';
-    input.dispatchEvent({ type: 'input' });
-    expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(true);
 
     env.elements.get('micStart').click();
     await flush();
@@ -423,6 +420,39 @@ describe('resiliência de voz, telemetria visual e aviso Just-in-Time', () => {
 
     expect(env.elements.get('micReview').classList.contains('hidden')).toBe(true);
     expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+  });
+
+  test('constraints ideais no getUserMedia com fallback automático para { audio: true } em OverconstrainedError', async () => {
+    const env = criarAmbiente();
+    envs.push(env);
+    env.aceitarConsentimentos();
+
+    const chamadas = [];
+    env.setGetUserMedia(async (constraints) => {
+      chamadas.push(constraints);
+      if (chamadas.length === 1) {
+        throw Object.assign(new Error('constraint não suportada'), { name: 'OverconstrainedError' });
+      }
+      return { getTracks: () => [{ stop: jest.fn() }] };
+    });
+
+    env.elements.get('micStart').click();
+    await flush();
+
+    expect(chamadas).toEqual([
+      {
+        audio: {
+          channelCount: { ideal: 1 },
+          sampleRate: { ideal: 24000 },
+          echoCancellation: { ideal: true },
+          noiseSuppression: { ideal: true },
+          autoGainControl: { ideal: true },
+        },
+      },
+      { audio: true },
+    ]);
+    expect(env.recorders).toHaveLength(1);
+    expect(env.recorders[0].state).toBe('recording');
   });
 
   test('iniciar nova gravação após erro 502 oculta #errorBox e resposta offline anteriores', async () => {

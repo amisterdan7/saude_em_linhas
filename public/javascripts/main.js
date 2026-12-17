@@ -442,8 +442,7 @@ function findPersonalData(text) {
 function updateSendVisualState() {
 	if (!sendBtn) return;
 	const textReady = input.value.trim().length >= MIN_CHARS;
-	const micReviewOpen = Boolean($("micReview") && !$("micReview").classList.contains("hidden"));
-	sendBtn.classList.toggle("btn-send-muted", !sending && (!textReady || micReviewOpen));
+	sendBtn.classList.toggle("btn-send-muted", !sending && !textReady);
 }
 
 function clearPreviousFailureUI() {
@@ -1041,7 +1040,10 @@ $("micSlot")?.addEventListener("saude:solicitar-consentimento", (e) => {
 	openConsentModal(e.detail?.origem || $("micStart"), e.detail?.aoAceitar || null);
 });
 $("micSlot")?.addEventListener("saude:audio-estado", updateSendVisualState);
-$("micSlot")?.addEventListener("saude:audio-iniciado", clearPreviousFailureUI);
+$("micSlot")?.addEventListener("saude:audio-iniciado", () => {
+	clearFormError();
+	clearPreviousFailureUI();
+});
 
 // Ações principais
 $("cancelSendBtn")?.addEventListener("click", cancelSend);

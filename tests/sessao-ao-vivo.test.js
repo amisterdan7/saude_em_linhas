@@ -37,14 +37,22 @@ describe('POST /transcrever/sessao — sucesso', () => {
       url: 'wss://api.openai.com/v1/realtime?intent=transcription',
       amostragem: 24000,
       limite_segundos: 180,
-      vad: { limiar: expect.any(Number), silencio_ms: expect.any(Number) },
+      vad: {
+        limiar: 0.015,
+        limiar_inicio: 0.015,
+        limiar_fim: 0.009,
+        silencio_ms: 1300,
+        pre_roll_ms: 350,
+        duracao_minima_fala_ms: 250,
+        duracao_maxima_trecho_ms: 22000,
+      },
     });
     expect(res.headers['cache-control']).toBe('no-store');
     expect(JSON.stringify(res.body)).not.toContain(process.env.IA_API_KEY);
     expect(res.text).not.toMatch(/api_?key|session/i);
   });
 
-  test('a sessão é definida no servidor: só transcrição, pt, modelo, sem VAD do servidor, token de 10 s', async () => {
+  test('a sessão é definida no servidor: só transcrição, pt, prompt, keywords, sem VAD do servidor, token de 10 s', async () => {
     // o navegador tenta escolher outras coisas: tudo é ignorado
     await pedir({ ...CONSENTIMENTO, model: 'gpt-realtime', type: 'realtime', idioma: 'en', segundos: 7200 });
 
@@ -58,12 +66,18 @@ describe('POST /transcrever/sessao — sucesso', () => {
           input: {
             format: { type: 'audio/pcm', rate: 24000 },
             noise_reduction: { type: 'near_field' },
-            transcription: { model: 'gpt-live-transcribe', languages: ['pt'] },
+            transcription: {
+              model: 'gpt-live-transcribe',
+              languages: ['pt'],
+              prompt: expect.stringMatching(/português brasileiro.*saúde mental/i),
+              keywords: expect.arrayContaining(['burnout', 'ansiedade', 'esgotamento', 'CVV']),
+            },
             turn_detection: null,
           },
         },
       },
     });
+    expect(corpo.session.audio.input.transcription.language).toBeUndefined();
     // com prazo e sem repetições automáticas do SDK
     expect(opcoes.maxRetries).toBe(0);
     expect(opcoes.signal).toBeDefined();
