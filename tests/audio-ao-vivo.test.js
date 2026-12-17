@@ -54,7 +54,12 @@ describe('modo ao vivo — conexão', () => {
 
     const [url, opcoes] = env.fetchMock.mock.calls[0];
     expect(url).toBe('/transcrever/sessao');
-    expect(JSON.parse(opcoes.body)).toEqual({ consentimento: true, consentimento_internacional: true, versao_politica: 'v3' });
+    expect(JSON.parse(opcoes.body)).toEqual({
+      consentimento_ia: true,
+      consentimento_internacional: true,
+      aceite_politica: true,
+      versao_politica: 'v4',
+    });
 
     expect(ws.url).toBe(SESSAO.url);
     expect(ws.protocolos).toEqual(['realtime', 'openai-insecure-api-key.ek_token_falso']);
@@ -237,6 +242,19 @@ describe('modo ao vivo — cancelamento', () => {
     const { env, ws, track } = await gravandoComParcial();
     el(env, 'resetBtn').click();
     conferirCancelado(env, ws, track);
+  });
+
+  test('DESCARTAR durante gravação ao vivo encerra sessão e remove trechos desta gravação', async () => {
+    const { env, ws, track } = await gravandoComParcial();
+    el(env, 'letterInput').value = 'Texto anterior.';
+    ws.receber({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'i2', transcript: 'Trecho descartado.' });
+    expect(el(env, 'letterInput').value).toBe('Texto anterior. Trecho descartado.');
+
+    el(env, 'micDiscard').click();
+
+    conferirCancelado(env, ws, track);
+    expect(el(env, 'letterInput').value).toBe('Texto anterior.');
+    expect(el(env, 'micMessage').textContent).toMatch(/descartada/i);
   });
 
   test('enviar a carta cancela tudo e a caixa não muda durante o envio', async () => {

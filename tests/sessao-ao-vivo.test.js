@@ -81,10 +81,11 @@ describe('POST /transcrever/sessao — sucesso', () => {
 
 describe('POST /transcrever/sessao — consentimento LGPD (igual ao /relato)', () => {
   test.each([
-    ['sem consentimento', { consentimento_internacional: true, versao_politica: CONSENTIMENTO.versao_politica }],
-    ['sem consentimento internacional', { consentimento: true, versao_politica: CONSENTIMENTO.versao_politica }],
-    ['com "true" em texto', { ...CONSENTIMENTO, consentimento: 'true' }],
-    ['com consentimento false', { ...CONSENTIMENTO, consentimento: false }],
+    ['sem consentimento_ia', { consentimento_internacional: true, aceite_politica: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['sem consentimento internacional', { consentimento_ia: true, aceite_politica: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['sem aceite_politica', { consentimento_ia: true, consentimento_internacional: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['com "true" em texto', { ...CONSENTIMENTO, consentimento_ia: 'true' }],
+    ['com consentimento_ia false', { ...CONSENTIMENTO, consentimento_ia: false }],
   ])('%s → 400 e não cria token', async (_, corpo) => {
     const res = await pedir(corpo);
 
@@ -93,7 +94,7 @@ describe('POST /transcrever/sessao — consentimento LGPD (igual ao /relato)', (
     expect(criarSegredo()).not.toHaveBeenCalled();
   });
 
-  test.each(['v2', 'v1', undefined])('política antiga (%s) → 400', async versao => {
+  test.each(['v3', 'v2', 'v1', undefined])('política antiga (%s) → 400', async versao => {
     const res = await pedir({ ...CONSENTIMENTO, versao_politica: versao });
 
     expect(res.status).toBe(400);
@@ -148,7 +149,7 @@ describe('Página — modo ao vivo', () => {
     expect(res.text).toMatch(/id="micUndo" aria-label="Desfazer[^"]*"/);
     expect(res.text).toContain('Seu áudio é transformado em texto e descartado. Ele não é salvo.');
     expect(res.text).toMatch(/endereço IP/);
-    expect(res.text).toContain('data-versao="v3"');
+    expect(res.text).toContain('data-versao="v4"');
   });
 
   test('/privacidade explica a conexão direta e o IP', async () => {

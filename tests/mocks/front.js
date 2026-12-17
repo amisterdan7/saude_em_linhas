@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { VERSAO_POLITICA } = require('../../services/service.policy');
 
 const MAIN_JS = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'javascripts', 'main.js'), 'utf8');
 const AUDIO_JS = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'javascripts', 'audio.js'), 'utf8');
@@ -31,8 +32,9 @@ class FakeClassList {
 }
 
 class FakeElement {
-  constructor(id = '') {
+  constructor(id = '', doc = null) {
     this.id = id;
+    this._doc = doc;
     this.classList = new FakeClassList();
     this.listeners = new Map();
     this.attributes = new Map();
@@ -44,6 +46,7 @@ class FakeElement {
     this.disabled = false;
     this.readOnly = false;
     this.inert = false;
+    this.open = false;
   }
   addEventListener(type, fn) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
@@ -51,6 +54,7 @@ class FakeElement {
   }
   dispatchEvent(ev) {
     const evento = typeof ev === 'string' ? { type: ev } : ev;
+    if (!evento.target) evento.target = this;
     for (const fn of this.listeners.get(evento.type) || []) fn(evento);
     return true;
   }
@@ -60,27 +64,64 @@ class FakeElement {
   removeAttribute(k) { this.attributes.delete(k); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = [...nodes]; }
-  focus() {}
+  remove() {}
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  focus() {
+    if (this._doc) this._doc.activeElement = this;
+  }
   scrollIntoView() {}
   setSelectionRange() {}
 }
 
-function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
+function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = false, mobile = false } = {}) {
+  const doc = {
+    activeElement: null,
+    body: null,
+    getElementById: null,
+    createElement: null,
+  };
+  doc.body = new FakeElement('body', doc);
+
   const ids = [
-    'letterInput', 'sendBtn', 'consentData', 'consentTransfer', 'consentPolicy',
-    'consentBlock', 'revokeBtn', 'revokeStatus', 'copyBtn', 'downloadBtn',
-    'resetBtn', 'skipBtn', 'stepsRow', 'sendHint', 'micSlot', 'charCount',
+    'letterInput', 'sendBtn', 'consentModal', 'consentBlock',
+    'consentIa', 'consentTransfer', 'consentPolicy', 'consentSave',
+    'consentError', 'consentConfirmBtn', 'consentCancelBtn', 'consentCloseBtn',
+    'consentStatus', 'reviewConsentBtn',
+    'starterChip1', 'starterChip2', 'starterChip3',
+    'starterConfirm', 'starterConfirmYes', 'starterConfirmNo',
+    'sendProgress', 'sendStep1', 'sendStep2', 'sendStep3', 'cancelSendBtn',
+    'revokeBtn', 'revokeStatus', 'copyBtn', 'downloadBtn',
+    'resetBtn', 'skipBtn', 'stepsRow', 'timelineDetails', 'micSlot', 'charCount',
     'dots', 'formError', 'sendLabel', 'errorBox', 'errorMessage', 'resultGrid',
     'cvvBar', 'status', 'responseText', 'responseFull', 'respTitle', 'respSub',
     'offlineBadge', 'emotionChip', 'emotionLabel', 'recsCard', 'recsGrid',
-    'actionStatus', 'resultAnchor', 'micStart', 'micRecording', 'micTimer',
-    'micStop', 'micReview', 'micPlay', 'micRedo', 'micSend', 'micSendLabel',
-    'micUndo', 'micLive', 'micNote', 'micMessage', 'micStatus',
+    'actionStatus', 'resultAnchor',
+    'deletionPanel', 'deletionCode', 'copyCodeBtn', 'deleteLetterBtn',
+    'deleteConfirmBox', 'deleteConfirmBtn', 'deleteCancelBtn', 'deletionStatus',
+    'micStart', 'micRecording', 'micMeter', 'micBar1', 'micBar2', 'micBar3', 'micBar4', 'micBar5',
+    'micTimer', 'micStop', 'micDiscard', 'micReview', 'micPlay', 'micRedo', 'micSend', 'micSendLabel',
+    'micUndo', 'micLive', 'micJitNotice', 'micJitConfirm', 'micJitCancel',
+    'micNote', 'micMessage', 'micErrorActions', 'micRetryBtn', 'micTypeBtn', 'micStatus',
   ];
-  const elements = new Map(ids.map(id => [id, new FakeElement(id)]));
-  elements.get('consentBlock').dataset.versao = 'v3';
-  for (const id of ['micSlot', 'micRecording', 'micReview', 'micUndo', 'micLive', 'micNote', 'micMessage', 'formError'])
+  const elements = new Map(ids.map(id => [id, new FakeElement(id, doc)]));
+  elements.get('consentBlock').dataset.versao = VERSAO_POLITICA;
+  elements.get('timelineDetails').open = true;
+  elements.get('starterChip1').dataset.starter = 'Esta semana tem sido muito pesada no trabalho e ';
+  elements.get('starterChip2').dataset.starter = 'Estou sentindo muita ansiedade hoje, com o coração acelerado porque ';
+  elements.get('starterChip3').dataset.starter = 'Tenho sentido uma sensação de esgotamento constante no trabalho e ';
+
+  for (const id of [
+    'consentModal', 'consentError', 'consentStatus', 'starterConfirm', 'sendProgress',
+    'deletionPanel', 'deleteConfirmBox', 'resultGrid', 'errorBox', 'cvvBar', 'skipBtn',
+    'micSlot', 'micRecording', 'micMeter', 'micReview', 'micUndo', 'micLive',
+    'micJitNotice', 'micNote', 'micMessage', 'micErrorActions', 'formError',
+  ]) {
     elements.get(id).classList.add('hidden');
+  }
+
+  doc.getElementById = id => elements.get(id) || null;
+  doc.createElement = tag => new FakeElement(tag, doc);
 
   const streams = [];
   const recorders = [];
@@ -125,10 +166,38 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
     }
   }
 
-  // ── Modo ao vivo: WebSocket, AudioContext e AudioWorkletNode falsos ──
+  // ── Modo ao vivo e analisador: WebSocket, AudioContext e AudioWorkletNode falsos ──
   const sockets = [];
   const contextos = [];
   const nos = [];
+  let amplitudeAnalisador = 0;
+
+  class FakeAudioContext {
+    constructor() {
+      this.sampleRate = 48000;
+      this.state = 'running';
+      this.destination = {};
+      this.audioWorklet = { addModule: jest.fn(async () => {}) };
+      this.close = jest.fn(async () => { this.state = 'closed'; });
+      contextos.push(this);
+    }
+    resume() { this.state = 'running'; return Promise.resolve(); }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+  }
+
+  if (comAnalisador) {
+    FakeAudioContext.prototype.createAnalyser = function () {
+      return {
+        fftSize: 256,
+        connect() {},
+        disconnect() {},
+        getFloatTimeDomainData(arr) {
+          arr.fill(amplitudeAnalisador);
+        },
+      };
+    };
+  }
 
   class FakeWebSocket {
     constructor(url, protocolos) {
@@ -157,20 +226,6 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
     tipos() { return this.enviados.map(e => e.type); }
   }
 
-  class FakeAudioContext {
-    constructor() {
-      this.sampleRate = 48000;
-      this.state = 'running';
-      this.destination = {};
-      this.audioWorklet = { addModule: jest.fn(async () => {}) };
-      this.close = jest.fn(async () => { this.state = 'closed'; });
-      contextos.push(this);
-    }
-    resume() { this.state = 'running'; return Promise.resolve(); }
-    createMediaStreamSource() { return { connect() {} }; }
-    createGain() { return { gain: { value: 1 }, connect() {} }; }
-  }
-
   class FakeAudioWorkletNode {
     constructor(contexto, nome) {
       this.contexto = contexto;
@@ -185,13 +240,27 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
   }
 
   const fetchMock = jest.fn();
+  const clipboardWriteMock = jest.fn(async () => {});
   const windowListeners = new Map();
-  const store = new Map();
+  const localStore = new Map();
+  const sessionStore = new Map();
+
+  const localStorageMock = {
+    getItem: jest.fn(k => localStore.get(k) ?? null),
+    setItem: jest.fn((k, v) => localStore.set(k, String(v))),
+    removeItem: jest.fn(k => localStore.delete(k)),
+  };
+
+  const sessionStorageMock = {
+    getItem: jest.fn(k => sessionStore.get(k) ?? null),
+    setItem: jest.fn((k, v) => sessionStore.set(k, String(v))),
+    removeItem: jest.fn(k => sessionStore.delete(k)),
+  };
 
   const window = {
     isSecureContext: true,
     MediaRecorder: FakeMediaRecorder,
-    matchMedia: () => ({ matches: false }),
+    matchMedia: query => ({ matches: mobile && query.includes('max-width: 680px') }),
     scrollTo: () => {},
     getSelection: () => ({ selectAllChildren: () => {} }),
     addEventListener: (t, fn) => {
@@ -216,6 +285,9 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
     Promise,
     Error,
     TypeError,
+    Float32Array,
+    Uint8Array,
+    Int16Array,
     btoa,
     URL: class extends URL {
       static createObjectURL() { return 'blob:fake'; }
@@ -228,28 +300,25 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
     },
     AbortController,
     Event: class { constructor(type) { this.type = type; } },
-    CustomEvent: class { constructor(type) { this.type = type; } },
+    CustomEvent: class {
+      constructor(type, opts = {}) {
+        this.type = type;
+        this.detail = opts.detail;
+      }
+    },
     MediaRecorder: FakeMediaRecorder,
     Audio: class {
       addEventListener() {}
       play() { return Promise.resolve(); }
       pause() {}
     },
-    localStorage: {
-      getItem: k => store.get(k) ?? null,
-      setItem: (k, v) => store.set(k, String(v)),
-      removeItem: k => store.delete(k),
-    },
+    localStorage: localStorageMock,
+    sessionStorage: sessionStorageMock,
     navigator: {
       mediaDevices: { getUserMedia: (...a) => getUserMediaImpl(...a) },
-      clipboard: { writeText: async () => {} },
+      clipboard: { writeText: clipboardWriteMock },
     },
-    document: {
-      activeElement: null,
-      body: new FakeElement('body'),
-      getElementById: id => elements.get(id) || null,
-      createElement: tag => new FakeElement(tag),
-    },
+    document: doc,
     window,
     fetch: fetchMock,
   };
@@ -260,6 +329,10 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
       alvo.AudioContext = FakeAudioContext;
       alvo.AudioWorkletNode = FakeAudioWorkletNode;
     }
+  } else if (comAnalisador) {
+    for (const alvo of [ctx, window]) {
+      alvo.AudioContext = FakeAudioContext;
+    }
   }
   ctx.globalThis = ctx;
 
@@ -267,23 +340,36 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
   vm.runInContext(MAIN_JS, ctx);
   vm.runInContext(AUDIO_JS, ctx);
 
-  function aceitarConsentimentos() {
-    for (const id of ['consentData', 'consentTransfer', 'consentPolicy']) {
-      const el = elements.get(id);
-      el.checked = true;
-      el.dispatchEvent({ type: 'change' });
+  function aceitarConsentimentos({ salvar = false, avisoVoz = true } = {}) {
+    elements.get('reviewConsentBtn').click();
+    for (const id of ['consentIa', 'consentTransfer', 'consentPolicy']) {
+      elements.get(id).checked = true;
+    }
+    elements.get('consentSave').checked = Boolean(salvar);
+    elements.get('consentConfirmBtn').click();
+    if (avisoVoz) {
+      sessionStore.set('saude-em-linhas:aviso-voz', '1');
+    } else {
+      sessionStore.delete('saude-em-linhas:aviso-voz');
     }
   }
 
   return {
     elements,
+    document: doc,
     streams,
     recorders,
     sockets,
     contextos,
     nos,
     fetchMock,
+    clipboardWriteMock,
+    localStorageMock,
+    sessionStorageMock,
+    localStore,
+    sessionStore,
     aceitarConsentimentos,
+    setAmplitudeAnalisador: val => { amplitudeAnalisador = val; },
     setGetUserMedia: fn => { getUserMediaImpl = fn; },
     limpar: () => {
       for (const fn of windowListeners.get('pagehide') || []) fn();
@@ -291,4 +377,4 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false } = {}) {
   };
 }
 
-module.exports = { criarAmbiente, flush, FakeElement, AUDIO_JS };
+module.exports = { criarAmbiente, flush, FakeElement, MAIN_JS, AUDIO_JS };

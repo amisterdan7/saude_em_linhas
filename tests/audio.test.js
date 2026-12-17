@@ -139,9 +139,10 @@ describe('POST /transcrever — erros', () => {
 
 describe('POST /transcrever — consentimento LGPD (igual ao /relato)', () => {
   test.each([
-    ['sem consentimento', { consentimento_internacional: true, versao_politica: CONSENTIMENTO.versao_politica }],
-    ['sem consentimento internacional', { consentimento: true, versao_politica: CONSENTIMENTO.versao_politica }],
-    ['com consentimento "false"', { ...CONSENTIMENTO, consentimento: false }],
+    ['sem consentimento_ia', { consentimento_internacional: true, aceite_politica: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['sem consentimento internacional', { consentimento_ia: true, aceite_politica: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['sem aceite_politica', { consentimento_ia: true, consentimento_internacional: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['com consentimento_ia "false"', { ...CONSENTIMENTO, consentimento_ia: false }],
   ])('%s → 400 e não chama a IA', async (_, consentimento) => {
     const res = await enviar(EXEMPLO, { consentimento });
 
