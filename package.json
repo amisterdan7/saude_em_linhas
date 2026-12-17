@@ -9,6 +9,7 @@
     "pull": "git pull origin main && npm install",
     "db:migrate": "node db/migrate.js",
     "ingerir": "node scripts/ingerir.js",
+    "popular-recomendacoes": "node scripts/popular-recomendacoes.js",
     "limpar-relatos": "node scripts/limpar-relatos.js",
     "metricas": "node scripts/metricas.js"
   },
