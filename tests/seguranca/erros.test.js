@@ -17,7 +17,10 @@ jest.mock('openai', () =>
   }))
 );
 // T4: controller de /relato substituído para simular rejeição assíncrona
-jest.mock('../../controllers/controller.report', () => ({ enviarRelato: jest.fn() }));
+jest.mock('../../controllers/controller.report', () => ({
+  enviarRelato: jest.fn(),
+  excluirRelato: jest.fn(),
+}));
 
 const request = require('supertest');
 const app = require('../../app');

@@ -22,6 +22,51 @@ const TRANSCRICAO_TIMEOUT_MS = Number(process.env.TRANSCRICAO_TIMEOUT_MS) || 450
 // Limite da API da OpenAI para arquivos de áudio
 const TAMANHO_MAXIMO = 25 * 1024 * 1024;
 
+// Contexto semântico e vocabulário do domínio em PT-BR para aumentar a precisão da transcrição
+const PROMPT_TRANSCRICAO =
+  process.env.TRANSCRICAO_PROMPT ||
+  'Relato em português brasileiro sobre saúde mental, emoções, cansaço, rotina de trabalho, estudos e relacionamentos. Transcreva exatamente o que foi falado, preservando palavras, nomes comuns e pontuação natural, sem resumir nem inventar palavras.';
+
+const KEYWORDS_TRANSCRICAO = Object.freeze([
+  'burnout',
+  'ansiedade',
+  'estresse',
+  'esgotamento',
+  'sobrecarga',
+  'insônia',
+  'angústia',
+  'depressão',
+  'home office',
+  'CVV',
+  'CAPS',
+  'UBS',
+  'TCC',
+  'psicólogo',
+  'psiquiatra',
+]);
+
+const DELAYS_VALIDOS = new Set(['minimal', 'low', 'medium', 'high', 'extra_high']);
+
+function usaContratoMultiIdioma(modelo) {
+  const m = String(modelo || '').toLowerCase();
+  return m.startsWith('gpt-live') || (m.startsWith('gpt-transcribe') && !m.includes('4o'));
+}
+
+function configuracaoArquivoTranscricao(arquivo, modelo = MODELO) {
+  const params = {
+    file: arquivo,
+    model: modelo,
+    prompt: PROMPT_TRANSCRICAO,
+  };
+  if (usaContratoMultiIdioma(modelo)) {
+    params.languages = [IDIOMA];
+    params.keywords = [...KEYWORDS_TRANSCRICAO];
+  } else {
+    params.language = IDIOMA;
+  }
+  return params;
+}
+
 // Formatos aceitos pela API → extensão usada no nome do arquivo.
 // A OpenAI identifica o formato pela extensão, então ela precisa bater com o conteúdo.
 const EXTENSOES = {
@@ -101,11 +146,10 @@ async function transcrever(buffer, nomeArquivo, mimeType) {
 
   let resposta;
   try {
-    resposta = await comPrazo(TRANSCRICAO_TIMEOUT_MS, opcoes => obterCliente().audio.transcriptions.create({
-      file: arquivo,
-      model: MODELO,
-      language: IDIOMA,
-    }, opcoes));
+    resposta = await comPrazo(TRANSCRICAO_TIMEOUT_MS, opcoes => obterCliente().audio.transcriptions.create(
+      configuracaoArquivoTranscricao(arquivo, MODELO),
+      opcoes,
+    ));
   } catch (err) {
     // comPrazo() já descarta err.message do provedor (mantém só o prazo ou status/código)
     throw new ErroTranscricao(`Falha ao transcrever o áudio: ${err.message}`, 502);
@@ -132,17 +176,38 @@ function segundosDoToken() {
 }
 
 // O gpt-live-transcribe não aceita detecção de fala no servidor (server_vad/semantic_vad):
-// o fim de cada trecho é detectado no navegador, com os parâmetros definidos aqui.
+// o fim de cada trecho é detectado no navegador, com histerese e pré-fala definidos aqui.
 const VAD_AO_VIVO = Object.freeze({
-  limiar: 0.015,    // volume (RMS de 0 a 1) a partir do qual conta como fala
-  silencio_ms: 700, // pausa que encerra um trecho
+  limiar: 0.015,                 // compatibilidade com clientes antigos (igual a limiar_inicio)
+  limiar_inicio: 0.015,          // volume (RMS de 0 a 1) a partir do qual inicia a fala
+  limiar_fim: 0.009,             // histerese: mantém a fala ativa em consoantes finais suaves
+  silencio_ms: 1300,             // pausa natural (1,3 s) antes de fechar o trecho
+  pre_roll_ms: 350,              // áudio anterior ao início da fala enviado junto (preserva 1ª sílaba)
+  duracao_minima_fala_ms: 250,   // ignora ruídos/cliques curtos sem disparar commit
+  duracao_maxima_trecho_ms: 22000, // commit seguro em falas contínuas longas sem pausa
 });
 
-function configuracaoTranscricao() {
-  const config = { model: MODELO_AO_VIVO };
-  // gpt-live-transcribe usa "languages" (lista); os demais modelos usam "language"
-  if (MODELO_AO_VIVO.startsWith('gpt-live')) config.languages = [IDIOMA];
-  else config.language = IDIOMA;
+function reducaoRuidoAoVivo() {
+  const valor = String(process.env.TRANSCRICAO_REDUCAO_RUIDO || 'near_field').trim().toLowerCase();
+  if (valor === 'off' || valor === 'none' || valor === 'false') return null;
+  if (valor === 'far_field') return { type: 'far_field' };
+  return { type: 'near_field' };
+}
+
+function configuracaoTranscricao(modelo = MODELO_AO_VIVO) {
+  const config = {
+    model: modelo,
+    prompt: PROMPT_TRANSCRICAO,
+  };
+  // gpt-live-transcribe usa "languages" (lista) e "keywords"; os demais modelos usam "language"
+  if (usaContratoMultiIdioma(modelo)) {
+    config.languages = [IDIOMA];
+    config.keywords = [...KEYWORDS_TRANSCRICAO];
+    const delay = String(process.env.TRANSCRICAO_DELAY || '').trim().toLowerCase();
+    if (delay && DELAYS_VALIDOS.has(delay)) config.delay = delay;
+  } else {
+    config.language = IDIOMA;
+  }
   return config;
 }
 
@@ -162,7 +227,7 @@ async function criarSessaoAoVivo() {
         audio: {
           input: {
             format: { type: 'audio/pcm', rate: AMOSTRAGEM_AO_VIVO },
-            noise_reduction: { type: 'near_field' },
+            noise_reduction: reducaoRuidoAoVivo(),
             transcription: configuracaoTranscricao(),
             turn_detection: null,
           },
@@ -182,6 +247,11 @@ async function criarSessaoAoVivo() {
 module.exports = {
   transcrever,
   criarSessaoAoVivo,
+  configuracaoTranscricao,
+  configuracaoArquivoTranscricao,
+  reducaoRuidoAoVivo,
+  PROMPT_TRANSCRICAO,
+  KEYWORDS_TRANSCRICAO,
   URL_AO_VIVO,
   AMOSTRAGEM_AO_VIVO,
   LIMITE_AO_VIVO_SEGUNDOS,

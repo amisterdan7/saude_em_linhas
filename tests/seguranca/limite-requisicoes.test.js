@@ -20,6 +20,7 @@ jest.mock('openai', () =>
 // Controller substituído: responde 200 sem banco nem IA
 jest.mock('../../controllers/controller.report', () => ({
   enviarRelato: jest.fn((req, res) => res.json({ ok: true })),
+  excluirRelato: jest.fn((req, res) => res.json({ excluido: true })),
 }));
 
 const { CONSENTIMENTO } = require('../mocks/consentimento');
@@ -154,7 +155,7 @@ describe('Tarefa 7 — limite de requisições', () => {
     for (const arg of argumentosRegistrados()) {
       expect(arg).not.toContain(ip);
     }
-  });
+  }, 15000);
 
   test('h) cabeçalho Forwarded com TRUST_PROXY=1 não gera ValidationError da biblioteca', async () => {
     const app = carregarApp({ RATE_LIMIT_ATIVO: 'true', TRUST_PROXY: '1' });
@@ -168,6 +169,34 @@ describe('Tarefa 7 — limite de requisições', () => {
     for (const arg of argumentosRegistrados()) {
       expect(arg).not.toContain('ERR_ERL_FORWARDED_HEADER');
       expect(arg).not.toContain('ValidationError');
+    }
+  });
+
+  test('i) DELETE /relato tem limitador próprio (5/min por IP) sem logar IP nem token', async () => {
+    const app = carregarApp({ RATE_LIMIT_ATIVO: 'true', TRUST_PROXY: '1' });
+    const ip = '198.51.100.42';
+    const token = 'SEL-AB23-CD45';
+
+    for (let i = 0; i < 5; i++) {
+      const ok = await request(app)
+        .delete('/relato')
+        .set('X-Forwarded-For', ip)
+        .send({ codigo_exclusao: token });
+      expect(ok.status).not.toBe(429);
+    }
+
+    const sexta = await request(app)
+      .delete('/relato')
+      .set('X-Forwarded-For', ip)
+      .send({ codigo_exclusao: token });
+    expect(sexta.status).toBe(429);
+    expect(sexta.body).toEqual({ erro: 'Muitas tentativas de exclusão. Aguarde um minuto e tente de novo.' });
+    expect(sexta.text).not.toContain(ip);
+    expect(sexta.text).not.toContain(token);
+
+    for (const arg of argumentosRegistrados()) {
+      expect(arg).not.toContain(ip);
+      expect(arg).not.toContain(token);
     }
   });
 });

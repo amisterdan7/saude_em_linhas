@@ -54,6 +54,12 @@ const limitadorSessao = criarLimitador({
   mensagem: 'Muitas gravações em pouco tempo. Aguarde um minuto e tente de novo.',
 });
 
+// Autoexclusão de relato: 5 por minuto por IP, com contagem própria (evita tentativa e erro de códigos)
+const limitadorExclusao = criarLimitador({
+  max: process.env.RATE_LIMIT_EXCLUSAO_MAX || 5,
+  mensagem: 'Muitas tentativas de exclusão. Aguarde um minuto e tente de novo.',
+});
+
 function configurarProxy(app) {
   const valor = process.env.TRUST_PROXY;
   if (valor === undefined || String(valor).trim() === '') return;
@@ -66,4 +72,11 @@ function configurarProxy(app) {
   console.warn('TRUST_PROXY inválido (use um número de proxies)');
 }
 
-module.exports = { criarLimitador, limitadorRelato, limitadorTranscricao, limitadorSessao, configurarProxy };
+module.exports = {
+  criarLimitador,
+  limitadorRelato,
+  limitadorExclusao,
+  limitadorTranscricao,
+  limitadorSessao,
+  configurarProxy,
+};

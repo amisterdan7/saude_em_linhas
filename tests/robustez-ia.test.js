@@ -55,7 +55,10 @@ describe('resposta inválida da IA', () => {
     const res = await enviar();
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(ia.analisePadrao);
+    expect(res.body).toEqual({
+      ...ia.analisePadrao,
+      codigo_exclusao: expect.stringMatching(/^SEL-[A-Z0-9]{4}-[A-Z0-9]{4}$/),
+    });
     expect(ia.chat).toHaveBeenCalledTimes(2);
   });
 
@@ -66,12 +69,15 @@ describe('resposta inválida da IA', () => {
     esperarCartaPadrao(await enviar());
   });
 
-  test('a carta padrão não é gravada como análise, mas o relato é salvo', async () => {
+  test('a carta padrão não é gravada como análise, mas o relato é salvo quando autorizado', async () => {
     ia.mockIAConteudo('{quebrado');
 
     await enviar();
 
-    expect(chamadasSql(/INSERT INTO REGISTROS/)).toHaveLength(1);
+    const inserts = chamadasSql(/INSERT INTO REGISTROS/);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0][1][1]).toBeNull(); // ANALISE = null
+    expect(inserts[0][1][2]).toBeNull(); // NIVEL_URGENCIA = null
     expect(chamadasSql(/UPDATE REGISTROS|EMOCAO/)).toHaveLength(0);
   });
 

@@ -38,10 +38,11 @@ afterEach(() => {
 });
 
 describe('POST /transcrever — sucesso', () => {
-  test('áudio válido de exemplo (voz sintética) → 200 com { texto, cortado: false }', async () => {
+  test('áudio válido de exemplo (voz sintética) → 200 com { texto, cortado: false } e Cache-Control: no-store', async () => {
     const res = await enviar(EXEMPLO);
 
     expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toEqual({ texto: TRANSCRICAO, cortado: false });
 
     // o provedor recebeu exatamente o áudio enviado
@@ -139,9 +140,10 @@ describe('POST /transcrever — erros', () => {
 
 describe('POST /transcrever — consentimento LGPD (igual ao /relato)', () => {
   test.each([
-    ['sem consentimento', { consentimento_internacional: true, versao_politica: CONSENTIMENTO.versao_politica }],
-    ['sem consentimento internacional', { consentimento: true, versao_politica: CONSENTIMENTO.versao_politica }],
-    ['com consentimento "false"', { ...CONSENTIMENTO, consentimento: false }],
+    ['sem consentimento_ia', { consentimento_internacional: true, aceite_politica: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['sem consentimento internacional', { consentimento_ia: true, aceite_politica: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['sem aceite_politica', { consentimento_ia: true, consentimento_internacional: true, versao_politica: CONSENTIMENTO.versao_politica }],
+    ['com consentimento_ia "false"', { ...CONSENTIMENTO, consentimento_ia: false }],
   ])('%s → 400 e não chama a IA', async (_, consentimento) => {
     const res = await enviar(EXEMPLO, { consentimento });
 
@@ -226,7 +228,7 @@ describe('Página — botão de gravação', () => {
     expect(res.status).toBe(200);
 
     expect(res.text).toContain('id="micSlot"');
-    expect(res.text).toContain('Seu áudio é transformado em texto e descartado. Ele não é salvo.');
+    expect(res.text).toContain('Sua voz nunca é salva: o arquivo de áudio é descartado assim que vira texto na caixa.');
     expect(res.text).toContain('<script src="/javascripts/audio.js"></script>');
     expect(res.text).toMatch(/id="micStatus" role="status"/);
     for (const id of ['micStart', 'micStop', 'micPlay', 'micRedo', 'micSend'])
