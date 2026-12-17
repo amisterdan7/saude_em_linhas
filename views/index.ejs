@@ -47,30 +47,47 @@
 					<span class="nav-sub">Saúde Mental no Trabalho</span>
 				</div>
 			</div>
-			<div class="nav-badge">
-				<svg aria-hidden="true" focusable="false"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
+			<div class="nav-actions">
+				<div class="nav-badge">
+					<svg aria-hidden="true" focusable="false"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+					</svg>
+					<span>Sem nome nem cadastro</span>
+				</div>
+				<a
+					class="nav-crisis"
+					href="tel:188"
+					aria-label="Em crise? Ligar para o CVV 188, gratuito 24 horas"
 				>
-					<rect width="11" height="11" x="1" y="11" rx="2" />
-					<path d="M17 11a4 4 0 0 0-8 0" />
-					<circle cx="12" cy="17" r="1" />
-				</svg>
-				<span>Sem nome nem cadastro</span>
+					<svg aria-hidden="true" focusable="false"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 10.5a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 0h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 7.91a16 16 0 0 0 6.12 6.12l.88-.88a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.73 15.5" />
+					</svg>
+					<span>Crise? <strong>188</strong></span>
+				</a>
+				<button type="button" class="btn-tema" id="temaBtn" aria-label="Ativar modo claro">
+					<svg class="icon-sol" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="12" cy="12" r="4" />
+						<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+					</svg>
+					<svg class="icon-lua" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+					</svg>
+				</button>
 			</div>
-			<button type="button" class="btn-tema" id="temaBtn" aria-label="Ativar modo claro">
-				<svg class="icon-sol" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<circle cx="12" cy="12" r="4" />
-					<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-				</svg>
-				<svg class="icon-lua" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-				</svg>
-			</button>
 		</nav>
 
 		<!-- ── MAIN ── -->
@@ -97,8 +114,8 @@
 					<span class="hero-gradient">hoje no trabalho?</span>
 				</h1>
 				<p class="hero-sub">
-					Escreva livremente sobre o que está pesando. Nossa ferramenta lê com empatia e
-					responde com orientações personalizadas.
+					Escreva ou fale livremente, sem cadastro, e receba uma carta de acolhimento com
+					sugestões de músicas, livros e apoio.
 				</p>
 			</div>
 
@@ -122,15 +139,30 @@
 								</svg>
 							</div>
 							<div>
-								<h2 class="letter-label"><label for="letterInput">Escreva sua carta</label></h2>
+								<div class="letter-title-row">
+									<h2 class="letter-label"><label for="letterInput">Escreva sua carta</label></h2>
+									<span class="mobile-anon-badge">
+										<svg aria-hidden="true" focusable="false"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										>
+											<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+										</svg>
+										<span>Sem cadastro</span>
+									</span>
+								</div>
 								<p class="letter-sublabel" id="letterHelp">
 									Não escreva nomes, e-mails, telefones ou dados que identifiquem você ou outras pessoas.
 								</p>
 							</div>
 						</div>
-						<!-- Stamp -->
+						<!-- Stamp (desktop) -->
 						<div class="stamp" aria-hidden="true">
-							<svg aria-hidden="true" focusable="false" width="80" height="80" style="position: absolute; inset: 0">
+							<svg class="stamp-ring" aria-hidden="true" focusable="false" width="80" height="80">
 								<circle
 									cx="40"
 									cy="40"
@@ -172,6 +204,44 @@
 						</div>
 					</div>
 
+					<!-- Pontos de partida opcionais (desbloqueio da tela em branco) -->
+					<div class="starter-wrap">
+						<span class="starter-label" id="starterLabel">Precisa de um começo?</span>
+						<div class="starter-chips" id="starterChips" role="group" aria-labelledby="starterLabel">
+							<button
+								type="button"
+								class="starter-chip"
+								id="starterChip1"
+								data-starter="Esta semana tem sido muito pesada no trabalho e "
+							>
+								Semana pesada no trabalho
+							</button>
+							<button
+								type="button"
+								class="starter-chip"
+								id="starterChip2"
+								data-starter="Estou sentindo muita ansiedade hoje, com o coração acelerado porque "
+							>
+								Ansiedade / coração acelerado
+							</button>
+							<button
+								type="button"
+								class="starter-chip"
+								id="starterChip3"
+								data-starter="Tenho sentido uma sensação de esgotamento constante no trabalho e "
+							>
+								Sensação de esgotamento
+							</button>
+						</div>
+						<div class="starter-confirm hidden" id="starterConfirm" role="region" aria-live="polite">
+							<span>Já há texto escrito. Deseja substituir pelo modelo escolhido?</span>
+							<div class="starter-confirm-actions">
+								<button type="button" class="btn-reset btn-small" id="starterConfirmYes">Substituir texto</button>
+								<button type="button" class="btn-reset btn-small" id="starterConfirmNo">Manter meu texto</button>
+							</div>
+						</div>
+					</div>
+
 					<!-- Textarea -->
 					<div class="textarea-wrap">
 						<div class="textarea-margin"></div>
@@ -179,21 +249,50 @@
 							id="letterInput"
 							rows="8"
 							maxlength="2000"
-							aria-describedby="letterHelp charCount"
+							aria-describedby="letterHelp aiNotice charCount"
 							placeholder="Escreva aqui sua carta… Fale sobre o que está pesando, o que sentiu hoje, como está se sentindo."
 						></textarea>
 					</div>
+
+					<p class="ai-micro-notice" id="aiNotice">
+						Apoio por IA · Não substitui atendimento psicológico.
+					</p>
+
 					<!-- Transcrição ao vivo: texto parcial enquanto a pessoa fala (só entra na caixa quando o trecho termina) -->
 					<p class="mic-live hidden" id="micLive" aria-live="polite"></p>
 
+					<!-- Aviso Just-in-Time antes da primeira gravação da sessão -->
+					<div class="mic-jit hidden" id="micJitNotice" role="region" aria-labelledby="micJitTitle">
+						<p id="micJitTitle">
+							<strong>Antes de gravar:</strong> no modo ao vivo, seu navegador envia o áudio e seu
+							<strong>endereço IP</strong> diretamente à OpenAI para transcrição em tempo real, sem armazenar o áudio.
+						</p>
+						<div class="mic-jit-actions">
+							<button type="button" class="mic-chip mic-chip-main" id="micJitConfirm">Entendi, iniciar gravação</button>
+							<button type="button" class="mic-chip" id="micJitCancel">Cancelar</button>
+						</div>
+					</div>
+
 					<p class="form-error hidden" id="formError" role="alert"></p>
-					<p class="send-hint" id="sendHint">Para liberar o envio e a gravação, marque as três caixas em <a href="#consentBlock">Como tratamos seus dados</a>, mais abaixo.</p>
+
+					<!-- Progresso perceptível durante o envio + botão Cancelar -->
+					<div class="send-progress hidden" id="sendProgress" role="status" aria-live="polite">
+						<div class="send-progress-steps">
+							<span class="send-step active" id="sendStep1">1. Enviando relato</span>
+							<span class="send-step-sep" aria-hidden="true">→</span>
+							<span class="send-step" id="sendStep2">2. Analisando emoções</span>
+							<span class="send-step-sep" aria-hidden="true">→</span>
+							<span class="send-step" id="sendStep3">3. Escrevendo sua carta…</span>
+						</div>
+						<button type="button" class="btn-reset btn-small btn-cancel-send" id="cancelSendBtn">Cancelar</button>
+					</div>
 
 					<!-- Bottom bar -->
 					<div class="letter-bottom">
 						<div class="letter-counter">
 							<span class="counter-text" id="charCount">0/2000 caracteres</span>
 							<div class="counter-dots" id="dots" aria-hidden="true"></div>
+							<span class="shortcut-hint" aria-hidden="true">Ctrl+Enter para enviar</span>
 						</div>
 						<div class="letter-actions">
 							<!-- Gravação por voz (public/javascripts/audio.js). Some sozinho se o navegador não suportar. -->
@@ -207,10 +306,18 @@
 								</button>
 								<div class="mic-recording hidden" id="micRecording">
 									<span class="mic-dot" aria-hidden="true"></span>
+									<div class="mic-meter hidden" id="micMeter" aria-hidden="true" data-nivel="0">
+										<span class="mic-bar" id="micBar1"></span>
+										<span class="mic-bar" id="micBar2"></span>
+										<span class="mic-bar" id="micBar3"></span>
+										<span class="mic-bar" id="micBar4"></span>
+										<span class="mic-bar" id="micBar5"></span>
+									</div>
 									<span class="mic-timer" id="micTimer" aria-hidden="true">00:00 / 03:00</span>
 									<button type="button" class="mic-btn mic-stop" id="micStop" aria-label="Parar gravação">
 										<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor"><rect width="12" height="12" x="6" y="6" rx="2" /></svg>
 									</button>
+									<button type="button" class="mic-chip mic-discard" id="micDiscard" aria-label="Descartar gravação sem transcrever">DESCARTAR</button>
 								</div>
 								<div class="mic-review hidden" id="micReview">
 									<button type="button" class="mic-chip" id="micPlay" aria-label="Ouvir gravação">OUVIR</button>
@@ -221,7 +328,7 @@
 								</div>
 								<button type="button" class="mic-chip hidden" id="micUndo" aria-label="Desfazer: tirar da caixa o texto desta gravação">DESFAZER</button>
 							</div>
-							<button type="button" class="btn-send" id="sendBtn" aria-describedby="sendHint" disabled>
+							<button type="button" class="btn-send" id="sendBtn">
 								<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 									<path d="m22 2-7 20-4-9-9-4Z" />
 									<path d="M22 2 11 13" />
@@ -230,8 +337,20 @@
 							</button>
 						</div>
 					</div>
+
+					<!-- Indicador discreto de aceite na sessão -->
+					<p class="consent-status hidden" id="consentStatus">
+						<span>✓ Termos aceitos nesta sessão</span>
+						<span aria-hidden="true">·</span>
+						<button type="button" class="link-btn-inline" id="reviewConsentBtn">Revisar</button>
+					</p>
+
 					<p class="mic-note hidden" id="micNote">Seu áudio é transformado em texto e descartado. Ele não é salvo.</p>
 					<p class="mic-message hidden" id="micMessage"></p>
+					<div class="mic-error-actions hidden" id="micErrorActions">
+						<button type="button" class="mic-chip" id="micRetryBtn">Tentar novamente</button>
+						<button type="button" class="mic-chip" id="micTypeBtn">Continuar digitando</button>
+					</div>
 					<p class="sr-only" id="micStatus" role="status"></p>
 				</div>
 			</div>
@@ -309,6 +428,33 @@
 							<button type="button" class="btn-reset" id="resetBtn">NOVA CARTA</button>
 						</div>
 						<p class="action-status" id="actionStatus" role="status"></p>
+
+						<!-- Protocolo de autoexclusão anônima (exibido apenas quando salvar_relato === true) -->
+						<div class="deletion-panel hidden" id="deletionPanel">
+							<div class="deletion-info">
+								<p class="deletion-title">Protocolo de autoexclusão</p>
+								<p class="deletion-desc">
+									Sua carta foi salva de forma anônima conforme você autorizou. Guarde este código (exibido apenas uma vez) caso queira apagá-la do banco.
+								</p>
+								<div class="deletion-code-row">
+									<code class="deletion-code" id="deletionCode"></code>
+									<button type="button" class="btn-reset btn-small" id="copyCodeBtn">COPIAR CÓDIGO</button>
+								</div>
+							</div>
+							<div class="deletion-actions">
+								<button type="button" class="btn-reset btn-danger-outline" id="deleteLetterBtn">
+									Apagar esta carta do banco
+								</button>
+								<div class="deletion-confirm hidden" id="deleteConfirmBox" role="group" aria-label="Confirmar exclusão do banco">
+									<span>Tem certeza? A carta será apagada permanentemente do banco.</span>
+									<div class="deletion-confirm-btns">
+										<button type="button" class="btn-reset btn-danger-solid" id="deleteConfirmBtn">Sim, apagar agora</button>
+										<button type="button" class="btn-reset" id="deleteCancelBtn">Cancelar</button>
+									</div>
+								</div>
+							</div>
+							<p class="deletion-status" id="deletionStatus" role="status"></p>
+						</div>
 					</div>
 				</div>
 
@@ -342,72 +488,57 @@
 				</div>
 			</div>
 
-			<!-- ── PROCESS TIMELINE ── -->
+			<!-- ── PROCESS TIMELINE (mobile-first recolhível com <details>) ── -->
 			<div class="card timeline-card">
 				<div class="card-glow-multi"></div>
 				<div class="timeline-body">
-					<div class="timeline-header">
-						<div class="timeline-title">
-							<svg aria-hidden="true" focusable="false"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							>
-								<path
-									d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
-								/>
-								<circle cx="12" cy="12" r="3" />
-							</svg>
-							<h2>Como analisamos sua carta</h2>
+					<details class="timeline-details" id="timelineDetails" open>
+						<summary class="timeline-summary">
+							<div class="timeline-title">
+								<svg aria-hidden="true" focusable="false"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								>
+									<path
+										d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+									/>
+									<circle cx="12" cy="12" r="3" />
+								</svg>
+								<h2>Como analisamos sua carta</h2>
+							</div>
+							<span class="timeline-chevron" aria-hidden="true">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+									<path d="m6 9 6 6 6-6" />
+								</svg>
+							</span>
+						</summary>
+						<div class="timeline-content">
+							<ol class="steps-row" id="stepsRow"></ol>
+							<div class="timeline-footer">
+								<div class="timeline-badge">
+									<svg aria-hidden="true" focusable="false"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									>
+										<path
+											d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+										/>
+									</svg>
+									<a href="/privacidade">Como tratamos seus dados</a>
+								</div>
+							</div>
 						</div>
-						<div class="timeline-badge">
-							<svg aria-hidden="true" focusable="false"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							>
-								<path
-									d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
-								/>
-							</svg>
-							<a href="/privacidade">Como tratamos seus dados</a>
-						</div>
-					</div>
-					<ol class="steps-row" id="stepsRow"></ol>
+					</details>
 				</div>
 			</div>
-
-			<!-- ── COMO TRATAMOS SEUS DADOS (consentimento LGPD), depois de "Como analisamos sua carta" ── -->
-			<fieldset class="consent consent-section" id="consentBlock" data-versao="<%= versaoPolitica %>">
-				<legend>Como tratamos seus dados</legend>
-				<ul>
-					<li><strong>O que coletamos:</strong> o texto da sua carta, que pode revelar informações sobre sua saúde.</li>
-					<li><strong>Para quê:</strong> gerar a resposta de apoio e guardar o registro para análise do projeto.</li>
-					<li><strong>Para onde vai:</strong> o texto é enviado à OpenAI e fica guardado no nosso banco de dados, os dois nos Estados Unidos, <strong>fora do Brasil</strong> (LGPD, art. 33).</li>
-					<li><strong>Áudio:</strong> se houver gravação por voz, o seu navegador envia o áudio direto à OpenAI, que recebe também o seu <strong>endereço IP</strong>. O áudio é descartado após virar texto e não é salvo.</li>
-					<li><strong>Tempo de guarda:</strong> a carta inteira, o início da resposta e o nível de urgência ficam salvos por 6 meses e depois são apagados.</li>
-					<li><strong>Seus direitos (art. 18):</strong> pedir acesso, correção ou exclusão e revogar o consentimento.</li>
-				</ul>
-				<label class="consent-item">
-					<input type="checkbox" id="consentData" />
-					<span>Autorizo o armazenamento e a análise da minha carta, inclusive de informações sobre minha saúde.</span>
-				</label>
-				<label class="consent-item">
-					<input type="checkbox" id="consentTransfer" />
-					<span>Autorizo o envio e o armazenamento da minha carta <strong>fora do Brasil</strong>.</span>
-				</label>
-				<label class="consent-item">
-					<input type="checkbox" id="consentPolicy" />
-					<span>Li e concordo com a Política de Privacidade.</span>
-				</label>
-				<p><a href="/privacidade" target="_blank" rel="noopener">Ler a Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a></p>
-			</fieldset>
 
 			<!-- ── FOOTER ── -->
 			<footer class="footer">
@@ -437,6 +568,52 @@
 				<p class="revoke-status" id="revokeStatus" role="status"></p>
 			</footer>
 		</main>
+
+		<!-- ── MODAL ACESSÍVEL DE CONSENTIMENTO (LGPD) ── -->
+		<dialog class="consent-modal hidden" id="consentModal" aria-labelledby="consentModalTitle">
+			<div class="consent-modal-card" id="consentBlock" data-versao="<%= versaoPolitica %>">
+				<div class="consent-modal-header">
+					<h2 id="consentModalTitle">Como cuidamos dos seus dados</h2>
+					<button type="button" class="modal-close" id="consentCloseBtn" aria-label="Fechar janela de consentimento">
+						<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+							<line x1="18" y1="6" x2="6" y2="18" />
+							<line x1="6" y1="6" x2="18" y2="18" />
+						</svg>
+					</button>
+				</div>
+				<ul class="consent-summary">
+					<li><strong>Apenas para acolher você:</strong> seu relato é analisado pela OpenAI (nos EUA) para escrever a carta. CPF válido, e-mail e telefone são mascarados automaticamente antes do envio.</li>
+					<li><strong>Você decide se quer salvar:</strong> por padrão, nada fica guardado no banco. Se autorizar salvar, a carta anônima fica até 6 meses para análise acadêmica e você recebe um código único para apagá-la quando quiser.</li>
+					<li><strong>Voz sem gravação salva:</strong> se gravar áudio ao vivo, seu navegador envia o áudio e seu endereço IP direto à OpenAI para transcrição em tempo real, sem guardar o áudio.</li>
+				</ul>
+				<p class="consent-policy-link">
+					<a href="/privacidade" target="_blank" rel="noopener noreferrer">Ler a Política de Privacidade (<%= versaoPolitica %>)<span class="sr-only"> (abre em nova aba)</span></a>
+				</p>
+				<div class="consent-checks">
+					<label class="consent-item">
+						<input type="checkbox" id="consentIa" />
+						<span>Autorizo a análise da minha carta por inteligência artificial (OpenAI), inclusive de informações sobre minha saúde. <strong>(obrigatório)</strong></span>
+					</label>
+					<label class="consent-item">
+						<input type="checkbox" id="consentTransfer" />
+						<span>Autorizo o envio da minha carta para servidores <strong>fora do Brasil</strong> (EUA — LGPD, art. 33). <strong>(obrigatório)</strong></span>
+					</label>
+					<label class="consent-item">
+						<input type="checkbox" id="consentPolicy" />
+						<span>Li e concordo com a Política de Privacidade. <strong>(obrigatório)</strong></span>
+					</label>
+					<label class="consent-item consent-item-optional">
+						<input type="checkbox" id="consentSave" />
+						<span><strong>Opcional:</strong> autorizo guardar minha carta anônima por 6 meses para análise acadêmica do projeto (com código de autoexclusão).</span>
+					</label>
+				</div>
+				<p class="form-error hidden" id="consentError" role="alert"></p>
+				<div class="consent-modal-actions">
+					<button type="button" class="btn-reset" id="consentCancelBtn">Cancelar</button>
+					<button type="button" class="btn-send" id="consentConfirmBtn">Confirmar e continuar</button>
+				</div>
+			</div>
+		</dialog>
 
 		<script src="/javascripts/main.js"></script>
 		<script src="/javascripts/audio.js"></script>

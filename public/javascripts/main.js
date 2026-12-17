@@ -4,6 +4,7 @@
 const MAX_CHARS = 2000; // mesmo limite do controller
 const MIN_CHARS = 10;
 const TIMEOUT_MS = 90000;
+const RESET_CONFIRM_MS = 6000;
 
 // ── SVG icons (inline) ──
 const ICONS = {
@@ -30,7 +31,7 @@ const ICONS = {
 
 // ── Steps ──
 const STEPS = [
-	{ icon: "filetxt", label: "Recebida", desc: "Sua carta é salva sem pedir seu nome." },
+	{ icon: "filetxt", label: "Recebida", desc: "Dados pessoais são mascarados; salvar é opcional." },
 	{ icon: "brain", label: "Analisada", desc: "Uma IA lê o texto e identifica emoções." },
 	{ icon: "heart", label: "Classificada", desc: "A IA estima o nível de urgência." },
 	{ icon: "sparkles", label: "Recomendada", desc: "Sugestões de músicas, livros e links." },
@@ -72,15 +73,23 @@ STEPS.forEach((step, i) => {
 	const content = el("div", "step-content");
 	const box = el("div", "step-icon");
 	box.append(icon(step.icon));
-	content.append(box, el("span", "step-label", step.label), el("span", "step-desc", step.desc));
+	const textWrap = el("div", "step-text");
+	textWrap.append(el("span", "step-label", step.label), el("span", "step-desc", step.desc));
+	content.append(box, textWrap);
 	item.append(content);
 	if (i < STEPS.length - 1) {
 		const arrow = el("div", "step-arrow");
 		arrow.append(icon("arrowright"));
 		item.append(arrow);
 	}
-	$("stepsRow").append(item);
+	$("stepsRow")?.append(item);
 });
+
+// Recolhe a timeline por padrão em telas mobile para reduzir rolagem
+const timelineDetails = $("timelineDetails");
+if (timelineDetails && window.matchMedia("(max-width: 680px)").matches) {
+	timelineDetails.open = false;
+}
 
 // ── Resposta offline (só quando a IA ou a conexão falham) ──
 // Palavras sem acento. Esta lista NÃO avalia risco: por isso toda resposta
@@ -109,7 +118,7 @@ const OFFLINE = [
 ];
 
 function offlineLetter(text) {
-	const plain = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+	const plain = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 	const match = OFFLINE.find((o) => o.words.some((w) => plain.includes(w)));
 	const body = match
 		? match.text
@@ -120,51 +129,281 @@ function offlineLetter(text) {
 // ── State ──
 const input = $("letterInput");
 const sendBtn = $("sendBtn");
-const consents = [$("consentData"), $("consentTransfer"), $("consentPolicy")];
-const policyVersion = $("consentBlock").dataset.versao;
+const consentModal = $("consentModal");
+const consentIa = $("consentIa");
+const consentTransfer = $("consentTransfer");
+const consentPolicy = $("consentPolicy");
+const consentSave = $("consentSave");
+const mandatoryConsents = [consentIa, consentTransfer, consentPolicy].filter(Boolean);
+const policyVersion = $("consentBlock")?.dataset.versao || "";
 const CONSENT_KEY = "saude-em-linhas:consentimento";
+
+let sessionConsentAccepted = false;
+let sessionSaveAllowed = false;
+let modalOpen = false;
+let modalTrigger = null;
+let pendingConsentCallback = null;
+
 let warnedText = null;
 let sending = false;
+let activeSendController = null;
+let cancelledByUser = false;
+let progressTimers = [];
+
 let currentLetter = "";
+let currentDeletionCode = null;
+let deletingLetter = false;
 let typingTimer = null;
 
-// ── Aceite guardado só no navegador, com a versão da política ──
-// O armazenamento pode estar bloqueado; a página funciona sem ele.
-const allAccepted = () => consents.every((box) => box.checked);
+let confirmingReset = false;
+let resetConfirmTimer = null;
 
-function loadConsent() {
-	let accepted = false;
+let pendingStarterText = null;
+let pendingStarterChip = null;
+
+// ── Aceite guardado só em sessionStorage (proteção em computadores compartilhados) ──
+const allMandatoryChecked = () => mandatoryConsents.length === 3 && mandatoryConsents.every((box) => box.checked);
+const isConsentAccepted = () => sessionConsentAccepted && allMandatoryChecked();
+
+function readSessionStorage(key) {
 	try {
-		accepted = localStorage.getItem(CONSENT_KEY) === policyVersion;
-	} catch {}
-	consents.forEach((box) => (box.checked = accepted));
-	updateSendState();
+		return sessionStorage.getItem(key);
+	} catch {
+		return null;
+	}
 }
 
-function saveConsent() {
+function writeSessionStorage(key, value) {
 	try {
-		if (allAccepted()) localStorage.setItem(CONSENT_KEY, policyVersion);
-		else localStorage.removeItem(CONSENT_KEY);
+		sessionStorage.setItem(key, value);
 	} catch {}
+}
+
+function removeSessionStorage(key) {
+	try {
+		sessionStorage.removeItem(key);
+	} catch {}
+}
+
+function loadConsent() {
+	sessionConsentAccepted = false;
+	sessionSaveAllowed = false;
+	const raw = readSessionStorage(CONSENT_KEY);
+	if (raw) {
+		try {
+			const parsed = JSON.parse(raw);
+			if (parsed && parsed.versao === policyVersion && parsed.aceito === true) {
+				sessionConsentAccepted = true;
+				sessionSaveAllowed = parsed.salvar === true;
+			}
+		} catch {
+			if (raw === policyVersion) {
+				sessionConsentAccepted = true;
+				sessionSaveAllowed = false;
+			}
+		}
+	}
+	mandatoryConsents.forEach((box) => (box.checked = sessionConsentAccepted));
+	if (consentSave) consentSave.checked = sessionSaveAllowed;
+	updateConsentUI();
+}
+
+function persistConsent(accepted, saveAllowed) {
+	sessionConsentAccepted = Boolean(accepted);
+	sessionSaveAllowed = Boolean(accepted && saveAllowed);
+	if (sessionConsentAccepted) {
+		writeSessionStorage(
+			CONSENT_KEY,
+			JSON.stringify({ versao: policyVersion, aceito: true, salvar: sessionSaveAllowed }),
+		);
+	} else {
+		removeSessionStorage(CONSENT_KEY);
+	}
+	updateConsentUI();
+}
+
+function updateConsentUI() {
+	const ok = isConsentAccepted();
+	$("consentStatus")?.classList.toggle("hidden", !ok);
+	// Durante o envio bloqueamos o microfone; antes do consentimento ele continua clicável para abrir o modal
+	const micSlot = $("micSlot");
+	if (micSlot) micSlot.inert = sending;
+	if (!ok && micSlot) micSlot.dispatchEvent(new CustomEvent("saude:audio-cancelar"));
 }
 
 function revokeConsent() {
-	try {
-		localStorage.removeItem(CONSENT_KEY);
-	} catch {}
-	consents.forEach((box) => (box.checked = false));
-	updateSendState();
-	$("revokeStatus").textContent =
-		"Consentimento revogado neste navegador. Cartas já enviadas continuam salvas; veja na Política de Privacidade como pedir a exclusão.";
+	persistConsent(false, false);
+	mandatoryConsents.forEach((box) => (box.checked = false));
+	if (consentSave) consentSave.checked = false;
+	removeSessionStorage("saude-em-linhas:aviso-voz");
+	if (modalOpen) closeConsentModal({ restoreFocus: false, syncBack: false });
+	const revokeStatus = $("revokeStatus");
+	if (revokeStatus) {
+		revokeStatus.textContent =
+			"Consentimento revogado nesta sessão. Cartas já salvas com código podem ser apagadas com o protocolo de autoexclusão ou pelo contato na Política de Privacidade.";
+	}
 }
 
-function updateSendState() {
-	const ok = allAccepted();
-	if (!sending) sendBtn.disabled = !ok;
-	$("sendHint").classList.toggle("hidden", ok);
-	// o botão do microfone (card do Pablo) segue a mesma regra e bloqueia durante o envio
-	$("micSlot").inert = !ok || sending;
-	if (!ok) $("micSlot").dispatchEvent(new CustomEvent("saude:audio-cancelar"));
+// Exposto de forma controlada para public/javascripts/audio.js
+window.saudeConsentimento = {
+	aceito: () => isConsentAccepted(),
+	versao: () => policyVersion,
+};
+
+// ── Modal acessível de consentimento (<dialog>) ──
+function getModalFocusable() {
+	const ids = [
+		"consentCloseBtn",
+		"consentIa",
+		"consentTransfer",
+		"consentPolicy",
+		"consentSave",
+		"consentCancelBtn",
+		"consentConfirmBtn",
+	];
+	return ids.map((id) => $(id)).filter(Boolean);
+}
+
+function showConsentError(message, field) {
+	const errEl = $("consentError");
+	if (errEl) {
+		errEl.textContent = message;
+		errEl.classList.remove("hidden");
+	}
+	if (field) {
+		field.setAttribute("aria-invalid", "true");
+		field.focus();
+	}
+}
+
+function clearConsentError() {
+	const errEl = $("consentError");
+	if (errEl) {
+		errEl.textContent = "";
+		errEl.classList.add("hidden");
+	}
+	mandatoryConsents.forEach((box) => box.removeAttribute("aria-invalid"));
+}
+
+function openConsentModal(triggerEl, onConfirm) {
+	if (!consentModal) return;
+	modalTrigger = triggerEl || document.activeElement || sendBtn;
+	pendingConsentCallback = typeof onConfirm === "function" ? onConfirm : null;
+
+	mandatoryConsents.forEach((box) => (box.checked = sessionConsentAccepted));
+	if (consentSave) consentSave.checked = sessionSaveAllowed;
+	clearConsentError();
+
+	consentModal.classList.remove("hidden");
+	if (typeof consentModal.showModal === "function" && !consentModal.open) {
+		try {
+			consentModal.showModal();
+		} catch {}
+	}
+	modalOpen = true;
+
+	const firstUnchecked = mandatoryConsents.find((box) => !box.checked) || consentIa || $("consentCloseBtn");
+	firstUnchecked?.focus();
+}
+
+function closeConsentModal({ restoreFocus = true, syncBack = true } = {}) {
+	if (!consentModal || !modalOpen) return;
+	modalOpen = false;
+	if (typeof consentModal.close === "function" && consentModal.open) {
+		try {
+			consentModal.close();
+		} catch {}
+	}
+	consentModal.classList.add("hidden");
+	clearConsentError();
+
+	if (syncBack) {
+		mandatoryConsents.forEach((box) => (box.checked = sessionConsentAccepted));
+		if (consentSave) consentSave.checked = sessionSaveAllowed;
+	}
+
+	const trigger = modalTrigger;
+	modalTrigger = null;
+	pendingConsentCallback = null;
+
+	if (restoreFocus && trigger && typeof trigger.focus === "function") {
+		trigger.focus();
+	}
+}
+
+function confirmConsentModal() {
+	clearConsentError();
+	const missing = mandatoryConsents.find((box) => !box.checked);
+	if (missing) {
+		return showConsentError("Marque os três itens obrigatórios para continuar.", missing);
+	}
+
+	const nextAction = pendingConsentCallback;
+	persistConsent(true, Boolean(consentSave?.checked));
+	const revokeStatus = $("revokeStatus");
+	if (revokeStatus) revokeStatus.textContent = "";
+
+	closeConsentModal({ restoreFocus: !nextAction, syncBack: false });
+	if (nextAction) nextAction();
+}
+
+function handleModalKeydown(e) {
+	if (!modalOpen) return;
+	if (e.key === "Escape") {
+		e.preventDefault?.();
+		closeConsentModal({ restoreFocus: true });
+		return;
+	}
+	if (e.key === "Tab") {
+		const focusables = getModalFocusable();
+		if (!focusables.length) return;
+		const first = focusables[0];
+		const last = focusables[focusables.length - 1];
+		if (e.shiftKey && document.activeElement === first) {
+			e.preventDefault?.();
+			last.focus();
+		} else if (!e.shiftKey && document.activeElement === last) {
+			e.preventDefault?.();
+			first.focus();
+		}
+	}
+}
+
+// ── Pontos de partida (desbloqueio da tela em branco) ──
+function hideStarterConfirm(restoreFocus = false) {
+	const chip = pendingStarterChip;
+	pendingStarterText = null;
+	pendingStarterChip = null;
+	$("starterConfirm")?.classList.add("hidden");
+	if (restoreFocus && chip) chip.focus();
+}
+
+function applyStarterText(text) {
+	input.value = text.slice(0, MAX_CHARS);
+	warnedText = null;
+	hideStarterConfirm(false);
+	updateCounter();
+	clearFormError();
+	input.focus();
+	if (typeof input.setSelectionRange === "function") {
+		input.setSelectionRange(input.value.length, input.value.length);
+	}
+}
+
+function handleStarterClick(chip) {
+	if (sending || input.readOnly) return;
+	const starter = chip.dataset?.starter || "";
+	if (!starter) return;
+
+	if (!input.value.trim()) {
+		applyStarterText(starter);
+		return;
+	}
+
+	pendingStarterText = starter;
+	pendingStarterChip = chip;
+	$("starterConfirm")?.classList.remove("hidden");
+	$("starterConfirmNo")?.focus();
 }
 
 // ── Dados que identificam alguém ──
@@ -212,14 +451,54 @@ function updateCounter() {
 function showFormError(message, field) {
 	$("formError").textContent = message;
 	$("formError").classList.remove("hidden");
-	field.setAttribute("aria-invalid", "true");
-	field.focus();
+	field?.setAttribute("aria-invalid", "true");
+	field?.focus();
 }
 
 function clearFormError() {
 	$("formError").textContent = "";
 	$("formError").classList.add("hidden");
-	[input, ...consents].forEach((f) => f.removeAttribute("aria-invalid"));
+	[input, ...mandatoryConsents].forEach((f) => f?.removeAttribute("aria-invalid"));
+}
+
+// ── Progresso perceptível durante o envio + Cancelar ──
+function setStepVisual(activeStep) {
+	const steps = [$("sendStep1"), $("sendStep2"), $("sendStep3")];
+	steps.forEach((node, idx) => {
+		if (!node) return;
+		const num = idx + 1;
+		node.classList.toggle("active", num === activeStep);
+		node.classList.toggle("done", num < activeStep);
+	});
+}
+
+function startProgressSteps() {
+	stopProgressSteps();
+	$("sendProgress")?.classList.remove("hidden");
+	setStepVisual(1);
+	$("status").textContent = "Enviando relato…";
+
+	progressTimers.push(
+		setTimeout(() => {
+			if (!sending) return;
+			setStepVisual(2);
+			$("status").textContent = "Analisando emoções…";
+		}, 1800),
+	);
+	progressTimers.push(
+		setTimeout(() => {
+			if (!sending) return;
+			setStepVisual(3);
+			$("status").textContent = "Escrevendo sua carta…";
+		}, 4500),
+	);
+}
+
+function stopProgressSteps() {
+	for (const t of progressTimers) clearTimeout(t);
+	progressTimers = [];
+	$("sendProgress")?.classList.add("hidden");
+	setStepVisual(0);
 }
 
 function setSending(value) {
@@ -228,8 +507,20 @@ function setSending(value) {
 	sendBtn.setAttribute("aria-disabled", String(value));
 	input.readOnly = value;
 	$("sendLabel").textContent = value ? "ANALISANDO…" : "ENVIAR CARTA";
-	if (value) $("micSlot").dispatchEvent(new CustomEvent("saude:audio-cancelar"));
-	updateSendState();
+	if (value) {
+		hideStarterConfirm(false);
+		$("micSlot")?.dispatchEvent(new CustomEvent("saude:audio-cancelar"));
+		startProgressSteps();
+	} else {
+		stopProgressSteps();
+	}
+	updateConsentUI();
+}
+
+function cancelSend() {
+	if (!sending || !activeSendController) return;
+	cancelledByUser = true;
+	activeSendController.abort();
 }
 
 class UserError extends Error {
@@ -242,6 +533,8 @@ class UserError extends Error {
 
 async function requestAnalysis(conteudo) {
 	const controller = new AbortController();
+	activeSendController = controller;
+	cancelledByUser = false;
 	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 	try {
 		const resp = await fetch("/relato", {
@@ -249,9 +542,11 @@ async function requestAnalysis(conteudo) {
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
 				conteudo,
-				consentimento: consents[0].checked,
-				consentimento_internacional: consents[1].checked,
+				consentimento_ia: true,
+				consentimento_internacional: true,
+				aceite_politica: true,
 				versao_politica: policyVersion,
+				salvar_relato: sessionSaveAllowed,
 			}),
 			signal: controller.signal,
 		});
@@ -270,11 +565,18 @@ async function requestAnalysis(conteudo) {
 		return data;
 	} catch (err) {
 		if (err instanceof UserError) throw err;
-		if (err.name === "AbortError")
-			throw new UserError("A resposta demorou demais. Sua carta pode ter sido recebida, mas a resposta não chegou.");
+		if (err.name === "AbortError") {
+			if (cancelledByUser) {
+				const cancelErr = new Error("Envio cancelado.");
+				cancelErr.cancelled = true;
+				throw cancelErr;
+			}
+			throw new UserError("A resposta demorou demais. Seu relato não foi salvo; você pode tentar de novo.");
+		}
 		throw new UserError("Não conseguimos falar com o servidor. Verifique sua conexão e tente de novo.");
 	} finally {
 		clearTimeout(timer);
+		if (activeSendController === controller) activeSendController = null;
 	}
 }
 
@@ -285,34 +587,43 @@ async function handleSend() {
 	const text = input.value.trim();
 	if (text.length < MIN_CHARS)
 		return showFormError(`Escreva pelo menos ${MIN_CHARS} caracteres antes de enviar.`, input);
-	const missing = consents.find((box) => !box.checked);
-	if (missing) return showFormError("Para enviar, marque as três caixas.", missing);
+
+	if (!isConsentAccepted()) {
+		openConsentModal(sendBtn, () => handleSend());
+		return;
+	}
+
 	const personal = findPersonalData(text);
 	if (personal.length && warnedText !== text) {
 		warnedText = text;
 		return showFormError(
-			`Seu texto parece ter ${personal.join(" e ")}. Remova antes de enviar. Se for engano, clique em Enviar de novo.`,
+			`Seu texto parece ter ${personal.join(" e ")}. Remova antes de enviar (o servidor também mascara automaticamente). Se preferir prosseguir, clique em Enviar de novo.`,
 			input,
 		);
 	}
 
 	setSending(true);
 	stopTyping();
+	clearResetConfirm();
 	showCvvBar(false);
 	$("errorBox").classList.add("hidden");
 	$("resultGrid").classList.add("hidden");
-	$("status").textContent = "Analisando sua carta. Isso pode levar alguns segundos.";
+	hideDeletionPanel();
 
 	try {
 		showResult(await requestAnalysis(text));
 	} catch (err) {
+		if (err?.cancelled) {
+			$("status").textContent = "Envio cancelado. Seu texto continua na caixa.";
+			input.focus();
+			return;
+		}
 		console.error(err);
 		const known = err instanceof UserError;
 		showError(known ? err.message : "Algo deu errado ao mostrar a resposta.");
 		if (!known || err.offline) showOffline(text);
 	} finally {
 		setSending(false);
-		updateSendState();
 	}
 }
 
@@ -378,6 +689,102 @@ function typeLetter(text) {
 	}, 25);
 }
 
+// ── Protocolo de autoexclusão anônima (LGPD, art. 18, VI) ──
+function hideDeletionPanel() {
+	currentDeletionCode = null;
+	deletingLetter = false;
+	const panel = $("deletionPanel");
+	if (!panel) return;
+	panel.classList.add("hidden");
+	$("deleteConfirmBox")?.classList.add("hidden");
+	$("deleteLetterBtn")?.classList.remove("hidden");
+	$("deleteLetterBtn")?.removeAttribute("aria-disabled");
+	$("deleteConfirmBtn")?.removeAttribute("aria-disabled");
+	if ($("deletionCode")) $("deletionCode").textContent = "";
+	if ($("deletionStatus")) $("deletionStatus").textContent = "";
+}
+
+function showDeletionPanel(codigo) {
+	const clean = asText(codigo).trim();
+	if (!clean || !$("deletionPanel")) {
+		hideDeletionPanel();
+		return;
+	}
+	currentDeletionCode = clean;
+	deletingLetter = false;
+	$("deletionCode").textContent = clean;
+	$("deleteConfirmBox")?.classList.add("hidden");
+	$("deleteLetterBtn")?.classList.remove("hidden");
+	$("deleteLetterBtn")?.removeAttribute("aria-disabled");
+	$("deleteConfirmBtn")?.removeAttribute("aria-disabled");
+	if ($("deletionStatus")) $("deletionStatus").textContent = "";
+	$("deletionPanel").classList.remove("hidden");
+}
+
+async function copyDeletionCode() {
+	if (!currentDeletionCode) return;
+	try {
+		await navigator.clipboard.writeText(currentDeletionCode);
+		$("deletionStatus").textContent = "Código de exclusão copiado.";
+	} catch {
+		if ($("deletionCode")) window.getSelection().selectAllChildren($("deletionCode"));
+		$("deletionStatus").textContent = "Não foi possível copiar automaticamente. O código está selecionado para você copiar.";
+	}
+}
+
+function openDeleteConfirm() {
+	if (!currentDeletionCode || deletingLetter) return;
+	$("deleteConfirmBox")?.classList.remove("hidden");
+	$("deleteConfirmBtn")?.focus();
+}
+
+function closeDeleteConfirm() {
+	$("deleteConfirmBox")?.classList.add("hidden");
+	$("deleteLetterBtn")?.focus();
+}
+
+async function confirmDeleteLetter() {
+	if (!currentDeletionCode || deletingLetter) return;
+	deletingLetter = true;
+	$("deleteConfirmBtn")?.setAttribute("aria-disabled", "true");
+	$("deleteLetterBtn")?.setAttribute("aria-disabled", "true");
+	if ($("deletionStatus")) $("deletionStatus").textContent = "Apagando sua carta do banco…";
+
+	try {
+		const resp = await fetch("/relato", {
+			method: "DELETE",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ codigo_exclusao: currentDeletionCode }),
+		});
+		const data = await resp.json().catch(() => null);
+		if (resp.ok) {
+			currentDeletionCode = null;
+			$("deleteConfirmBox")?.classList.add("hidden");
+			$("deleteLetterBtn")?.classList.add("hidden");
+			$("deletionStatus").textContent = data?.mensagem || "Carta apagada do banco de dados com sucesso.";
+			return;
+		}
+		if (resp.status === 404) {
+			currentDeletionCode = null;
+			$("deleteConfirmBox")?.classList.add("hidden");
+			$("deleteLetterBtn")?.classList.add("hidden");
+			$("deletionStatus").textContent = data?.erro || "Esta carta já foi apagada ou não foi encontrada.";
+			return;
+		}
+		if (resp.status === 429) {
+			$("deletionStatus").textContent = data?.erro || "Muitas tentativas de exclusão. Aguarde um minuto e tente novamente.";
+			return;
+		}
+		$("deletionStatus").textContent = data?.erro || "Não foi possível apagar agora. Tente novamente mais tarde.";
+	} catch {
+		$("deletionStatus").textContent = "Falha de conexão ao tentar apagar. Tente novamente.";
+	} finally {
+		deletingLetter = false;
+		$("deleteConfirmBtn")?.removeAttribute("aria-disabled");
+		$("deleteLetterBtn")?.removeAttribute("aria-disabled");
+	}
+}
+
 function showLetter(text, offline) {
 	$("offlineBadge").classList.toggle("hidden", !offline);
 	$("emotionChip").classList.toggle("hidden", offline);
@@ -393,6 +800,7 @@ function showLetter(text, offline) {
 }
 
 function showOffline(text) {
+	hideDeletionPanel();
 	showCvvBar(true);
 	showLetter(offlineLetter(text), true);
 }
@@ -408,6 +816,7 @@ function showResult(data) {
 	).toUpperCase();
 	renderRecs(data, urgency);
 	showLetter(data.conselho, false);
+	showDeletionPanel(data.codigo_exclusao);
 
 	$("status").textContent = urgent ? "O CVV atende no telefone 188." : "";
 	reveal($("resultAnchor"), $("respTitle"));
@@ -478,7 +887,7 @@ async function copyLetter() {
 }
 
 function downloadLetter() {
-	const blob = new Blob(["﻿", currentLetter], { type: "text/plain;charset=utf-8" });
+	const blob = new Blob(["\uFEFF", currentLetter], { type: "text/plain;charset=utf-8" });
 	const link = el("a");
 	link.href = URL.createObjectURL(blob);
 	link.download = "carta-de-apoio.txt";
@@ -489,12 +898,28 @@ function downloadLetter() {
 	$("actionStatus").textContent = "Download da carta iniciado.";
 }
 
-function handleReset() {
+// ── Confirmação leve em 2 etapas para NOVA CARTA ──
+function clearResetConfirm() {
+	clearTimeout(resetConfirmTimer);
+	resetConfirmTimer = null;
+	confirmingReset = false;
+	const btn = $("resetBtn");
+	if (btn) {
+		btn.textContent = "NOVA CARTA";
+		btn.classList.remove("btn-confirm-reset");
+	}
+}
+
+function performReset() {
+	clearResetConfirm();
 	stopTyping();
+	if (sending && activeSendController) cancelSend();
 	currentLetter = "";
 	input.value = "";
 	warnedText = null;
-	$("micSlot").dispatchEvent(new CustomEvent("saude:audio-cancelar"));
+	hideStarterConfirm(false);
+	hideDeletionPanel();
+	$("micSlot")?.dispatchEvent(new CustomEvent("saude:audio-cancelar"));
 	loadConsent();
 	updateCounter();
 	clearFormError();
@@ -505,23 +930,101 @@ function handleReset() {
 	window.scrollTo({ top: 0 });
 }
 
+function handleReset() {
+	if (currentLetter && !confirmingReset) {
+		confirmingReset = true;
+		const btn = $("resetBtn");
+		if (btn) {
+			btn.textContent = "CONFIRMAR NOVA CARTA";
+			btn.classList.add("btn-confirm-reset");
+		}
+		$("actionStatus").textContent = "Clique novamente em Confirmar nova carta para limpar a resposta atual.";
+		clearTimeout(resetConfirmTimer);
+		resetConfirmTimer = setTimeout(() => {
+			clearResetConfirm();
+			if ($("actionStatus").textContent.includes("Confirmar nova carta")) {
+				$("actionStatus").textContent = "";
+			}
+		}, RESET_CONFIRM_MS);
+		return;
+	}
+	performReset();
+}
+
+// ── Eventos ──
 input.addEventListener("input", () => {
 	updateCounter();
 	clearFormError();
 });
-consents.forEach((box) =>
+
+input.addEventListener("keydown", (e) => {
+	if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+		e.preventDefault?.();
+		handleSend();
+	}
+});
+
+// Chips de ponto de partida
+["starterChip1", "starterChip2", "starterChip3"].forEach((id) => {
+	const chip = $(id);
+	chip?.addEventListener("click", () => handleStarterClick(chip));
+});
+$("starterConfirmYes")?.addEventListener("click", () => {
+	if (pendingStarterText) applyStarterText(pendingStarterText);
+});
+$("starterConfirmNo")?.addEventListener("click", () => hideStarterConfirm(true));
+
+// Caixas de consentimento: quando o modal está fechado e uma obrigatória é desmarcada,
+// revoga imediatamente a sessão e cancela qualquer gravação ativa.
+mandatoryConsents.forEach((box) =>
 	box.addEventListener("change", () => {
-		clearFormError();
-		saveConsent();
-		updateSendState();
-		$("revokeStatus").textContent = "";
+		clearConsentError();
+		if (!modalOpen && !allMandatoryChecked() && sessionConsentAccepted) {
+			persistConsent(false, false);
+		}
 	}),
 );
-$("revokeBtn").addEventListener("click", revokeConsent);
+
+// Modal de consentimento
+$("reviewConsentBtn")?.addEventListener("click", () => openConsentModal($("reviewConsentBtn"), null));
+$("consentConfirmBtn")?.addEventListener("click", confirmConsentModal);
+$("consentCancelBtn")?.addEventListener("click", () => closeConsentModal({ restoreFocus: true }));
+$("consentCloseBtn")?.addEventListener("click", () => closeConsentModal({ restoreFocus: true }));
+consentModal?.addEventListener("cancel", (e) => {
+	e.preventDefault?.();
+	closeConsentModal({ restoreFocus: true });
+});
+consentModal?.addEventListener("keydown", handleModalKeydown);
+consentModal?.addEventListener("click", (e) => {
+	if (e.target === consentModal) closeConsentModal({ restoreFocus: true });
+});
+
+// Solicitação de consentimento vinda de audio.js (microfone)
+$("micSlot")?.addEventListener("saude:solicitar-consentimento", (e) => {
+	openConsentModal(e.detail?.origem || $("micStart"), e.detail?.aoAceitar || null);
+});
+
+// Ações principais
+$("cancelSendBtn")?.addEventListener("click", cancelSend);
+$("revokeBtn")?.addEventListener("click", revokeConsent);
 sendBtn.addEventListener("click", handleSend);
-$("copyBtn").addEventListener("click", copyLetter);
-$("downloadBtn").addEventListener("click", downloadLetter);
-$("resetBtn").addEventListener("click", handleReset);
-$("skipBtn").addEventListener("click", finishTyping);
+$("copyBtn")?.addEventListener("click", copyLetter);
+$("downloadBtn")?.addEventListener("click", downloadLetter);
+$("resetBtn")?.addEventListener("click", handleReset);
+$("skipBtn")?.addEventListener("click", finishTyping);
+
+// Autoexclusão
+$("copyCodeBtn")?.addEventListener("click", copyDeletionCode);
+$("deleteLetterBtn")?.addEventListener("click", openDeleteConfirm);
+$("deleteConfirmBtn")?.addEventListener("click", confirmDeleteLetter);
+$("deleteCancelBtn")?.addEventListener("click", closeDeleteConfirm);
+
+// Limpeza de timers ao sair da página
+window.addEventListener("pagehide", () => {
+	stopProgressSteps();
+	stopTyping();
+	clearResetConfirm();
+});
+
 loadConsent();
 updateCounter();
