@@ -155,4 +155,19 @@ describe('Tarefa 7 — limite de requisições', () => {
       expect(arg).not.toContain(ip);
     }
   });
+
+  test('h) cabeçalho Forwarded com TRUST_PROXY=1 não gera ValidationError da biblioteca', async () => {
+    const app = carregarApp({ RATE_LIMIT_ATIVO: 'true', TRUST_PROXY: '1' });
+    const res = await request(app)
+      .post('/relato')
+      .set('X-Forwarded-For', '203.0.113.10')
+      .set('Forwarded', 'for=203.0.113.10;proto=https')
+      .send({ ...CONSENTIMENTO, conteudo: 'relato de teste com tamanho ok' });
+
+    expect(res.status).toBe(200);
+    for (const arg of argumentosRegistrados()) {
+      expect(arg).not.toContain('ERR_ERL_FORWARDED_HEADER');
+      expect(arg).not.toContain('ValidationError');
+    }
+  });
 });

@@ -40,7 +40,9 @@ async function conversarEmJson(mensagens) {
   const res = await comPrazo(IA_TIMEOUT_MS, opcoes => openai.chat.completions.create({
     model: IA_MODEL,
     messages: mensagens,
-    max_tokens: IA_MAX_TOKENS,
+    // max_completion_tokens funciona tanto nos modelos antigos (gpt-4o) quanto nos novos (gpt-5/gpt-6/o-series),
+    // que rejeitam o parâmetro legado max_tokens com 400 unsupported_parameter.
+    max_completion_tokens: IA_MAX_TOKENS,
     response_format: { type: 'json_object' }
   }, opcoes));
 
