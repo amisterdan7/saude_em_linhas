@@ -34,64 +34,122 @@
 				<a href="mailto:saudeemlinhas@gmail.com">saudeemlinhas@gmail.com</a>.
 			</p>
 
-			<h2>O que tratamos</h2>
+			<h2>O que tratamos e sanitização automática</h2>
 			<ul>
-				<li>O texto da sua carta, <strong>por inteiro</strong> (até 2.000 caracteres). Ele pode conter informações sobre sua saúde, que a lei considera dados sensíveis.</li>
-				<li>Os primeiros 100 caracteres da resposta da inteligência artificial e o nível de urgência (1 a 3), ligados à carta.</li>
-				<li>A data do envio (só o dia, sem o horário) e a versão desta política que você aceitou, ligadas à carta.</li>
+				<li>O texto da sua carta (até 2.000 caracteres), que pode conter informações sobre sua saúde — dados considerados sensíveis pela LGPD.</li>
+				<li><strong>Sanitização automática de dados pessoais:</strong> além do aviso preventivo na tela, o servidor detecta e substitui automaticamente CPFs válidos, endereços de e-mail e telefones brasileiros por <code>[DADO REMOVIDO]</code> antes de enviar o texto à inteligência artificial e antes de qualquer gravação no banco de dados.</li>
+				<li><strong>Armazenamento opcional no banco:</strong> você escolhe livremente se deseja autorizar o armazenamento da carta para análise acadêmica. Se optar por <strong>não salvar</strong>, você recebe sua carta de apoio e as recomendações normalmente, sem nenhuma gravação na tabela de relatos.</li>
+				<li>Quando você autoriza o armazenamento, salvamos o texto já sanitizado, os primeiros 100 caracteres da resposta da IA, o nível de urgência (1 a 3), a data do envio (só o dia, sem horário), a versão desta política aceita e o <strong>hash criptográfico (SHA-256)</strong> de um protocolo único de autoexclusão.</li>
 				<li>O nome, a categoria e o nível de risco de emoções identificadas, guardados em uma lista separada, sem ligação com a carta.</li>
 				<li>O endereço IP, que a hospedagem recebe para entregar a página, como em qualquer site. Nós o usamos só na memória do servidor: por cerca de um minuto para limitar envios repetidos e, ao abrir a página inicial, para gerar um código embaralhado diário de visitantes únicos (detalhes em "Cookies e métricas"). Não gravamos o IP em claro no banco de dados nem nos nossos registros.</li>
 			</ul>
 			<p>
-				Não pedimos nome, e-mail nem cadastro. Isso não garante anonimato: o que você escrever
-				pode identificar você ou outras pessoas. Evite nomes, empresa, cargo e datas.
+				Não pedimos nome, e-mail nem cadastro. Mesmo com a sanitização automática de CPF, e-mail
+				e telefone, evite escrever nomes próprios, empresa, cargo ou detalhes que possam identificar
+				você ou outras pessoas.
 			</p>
 
 			<h2>Para que usamos e com qual base legal</h2>
 			<p>
-				Usamos a carta para gerar a resposta e as recomendações e para guardar o registro para
-				análise do projeto. A base legal é o seu consentimento específico e destacado
-				(LGPD, art. 11, I). Sem ele, a carta não é salva nem enviada.
+				Usamos a carta para gerar a resposta de apoio emocional e as recomendações. A gravação
+				anônima para estudo acadêmico do projeto é <strong>opcional</strong> e separada.
+				A base legal é o seu consentimento específico, granular e destacado (LGPD, art. 11, I).
+				Sem os aceites obrigatórios, a carta não é analisada nem enviada.
 			</p>
 
 			<h2>Com quem compartilhamos e envio para fora do Brasil</h2>
 			<ul>
-				<li>OpenAI, que recebe o texto da carta (para escrever a resposta e para buscar material de referência): empresa dos Estados Unidos; o texto é processado nos EUA. Segundo a política da OpenAI, o texto enviado pela API não é usado para treinar os modelos e pode ser guardado por até 30 dias, só para identificar abuso, e depois é apagado (<a href="https://openai.com/enterprise-privacy/" target="_blank" rel="noopener noreferrer">fonte</a>).</li>
-				<li>Neon, que hospeda o banco de dados onde a carta fica guardada: servidores em Ohio, nos EUA.</li>
+				<li>OpenAI, que recebe o texto sanitizado da carta (para escrever a resposta e para buscar material de referência): empresa dos Estados Unidos; o texto é processado nos EUA. Segundo a política da OpenAI, o texto enviado pela API não é usado para treinar os modelos e pode ser guardado por até 30 dias, só para identificar abuso, e depois é apagado (<a href="https://openai.com/enterprise-privacy/" target="_blank" rel="noopener noreferrer">fonte</a>).</li>
+				<li>Neon, que hospeda o banco de dados onde a carta fica guardada <strong>apenas quando você autoriza salvar</strong>: servidores em Ohio, nos EUA.</li>
 				<li>Hospedagem da aplicação: Vercel, empresa dos Estados Unidos, em servidores nos EUA. A carta passa por eles, mas não fica guardada lá.</li>
 				<li>Google Fonts, que recebe dados de conexão (não o texto da carta) para carregar as fontes.</li>
 			</ul>
 			<p>
-				Ou seja, a carta é processada e fica guardada nos Estados Unidos. Por isso pedimos uma
-				autorização separada para o envio internacional (LGPD, art. 33, VIII).
+				Ou seja, a carta é processada nos Estados Unidos (e armazenada lá somente se você autorizar).
+				Por isso pedimos uma autorização separada para o envio internacional (LGPD, art. 33, VIII).
 			</p>
 
-			<h2>Por quanto tempo guardamos</h2>
+			<h2>Por quanto tempo guardamos e não gravação em falhas</h2>
 			<p>
-				6 meses. Uma rotina automática roda todos os dias e apaga as cartas que passaram desse
-				prazo, junto com tudo o que está ligado a elas. A lista de emoções, que não tem ligação
-				com nenhuma carta, não é apagada. A carta é salva mesmo quando a resposta da inteligência
-				artificial falha.
+				Se você não autorizar o armazenamento, <strong>nada fica salvo no banco de relatos</strong>.
+				Mesmo quando você autoriza salvar, a carta só é gravada se a resposta da inteligência
+				artificial for gerada com sucesso: <strong>se a IA falhar ou ficar indisponível, o relato
+				não é gravado no banco de dados</strong> (princípio da finalidade — LGPD, art. 6º, I).
+			</p>
+			<p>
+				Cartas salvas com sua autorização ficam guardadas por no máximo <strong>6 meses</strong>.
+				Uma rotina automática roda todos os dias e apaga as cartas que passaram desse prazo,
+				junto com tudo o que está ligado a elas. A lista agregada de emoções, que não tem ligação
+				com nenhuma carta, não é apagada.
 			</p>
 
-			<h2>Seus direitos</h2>
+			<h2>Autoexclusão anônima e seus direitos (LGPD, arts. 18 e 19)</h2>
+			<p>
+				<strong>Autoexclusão imediata sem cadastro:</strong> sempre que você escolhe salvar sua carta
+				no banco, o sistema gera um código único de protocolo (no formato <code>SEL-XXXX-XXXX</code>)
+				e mostra esse código <strong>uma única vez</strong> na tela de resposta. Guardamos no banco
+				apenas o hash SHA-256 irreversível desse código — nunca o código em claro. Você pode clicar
+				em <em>"Apagar esta carta do banco"</em> diretamente na tela ou solicitar a eliminação a
+				qualquer momento usando o protocolo, sem precisar criar conta.
+			</p>
 			<p>
 				Pela LGPD (art. 18), você pode pedir confirmação do tratamento, acesso, correção,
 				anonimização, bloqueio ou eliminação, portabilidade, informações sobre compartilhamento
-				e revogar o consentimento, sem custo. Você também pode reclamar à
+				e revogar o consentimento, sem custo. Solicitações enviadas ao Encarregado pelo e-mail
+				<a href="mailto:saudeemlinhas@gmail.com">saudeemlinhas@gmail.com</a> são respondidas em até
+				<strong>15 dias</strong>, conforme previsto no art. 19, II, da LGPD. Você também pode reclamar à
 				<a href="https://www.gov.br/anpd" target="_blank" rel="noopener noreferrer">ANPD</a>.
 			</p>
 			<p>
-				Como não há cadastro, para localizar sua carta precisaremos de informações como um
-				trecho do texto e o dia aproximado do envio. Sem isso, pode não ser possível localizá-la.
+				Caso não possua mais o código de autoexclusão e peça a remoção por e-mail, como não há cadastro,
+				precisaremos de informações como um trecho do texto e o dia aproximado do envio para tentar localizá-la.
 			</p>
+
+			<section class="self-delete-box" aria-labelledby="selfDeleteTitle">
+				<h3 id="selfDeleteTitle">Apagar uma carta já enviada</h3>
+				<p>
+					Se você salvou sua carta anteriormente e guardou o código de protocolo, pode excluí-la do banco de dados aqui mesmo.
+				</p>
+				<form id="selfDeleteForm" class="self-delete-form" novalidate>
+					<label for="deletionCodeInput">Código de autoexclusão</label>
+					<div class="self-delete-row">
+						<input
+							type="text"
+							id="deletionCodeInput"
+							name="codigo_exclusao"
+							maxlength="13"
+							autocomplete="off"
+							spellcheck="false"
+							placeholder="SEL-XXXX-XXXX"
+							aria-describedby="deletionCodeHelp"
+						/>
+						<button type="button" class="btn-reset btn-danger-outline" id="privacyDeleteBtn">
+							Apagar minha carta
+						</button>
+					</div>
+					<p id="deletionCodeHelp" class="self-delete-help">
+						Formato: SEL-XXXX-XXXX (letras maiúsculas e números de 2 a 9, sem 0, 1, I ou O).
+					</p>
+					<div class="deletion-confirm hidden" id="privacyConfirmBox" role="group" aria-label="Confirmar exclusão permanente">
+						<span>Tem certeza? Esta ação apaga sua carta permanentemente do banco de dados e não pode ser desfeita.</span>
+						<div class="deletion-confirm-btns">
+							<button type="button" class="btn-reset btn-danger-solid" id="privacyConfirmBtn">
+								Confirmar exclusão permanente
+							</button>
+							<button type="button" class="btn-reset" id="privacyCancelBtn">Cancelar</button>
+						</div>
+					</div>
+					<p id="privacyDeleteError" class="form-error hidden" role="alert"></p>
+					<p id="privacyDeleteStatus" class="deletion-status" role="status" aria-live="polite"></p>
+				</form>
+			</section>
 
 			<h2>Gravação por voz</h2>
 			<p>
 				Se você usar a gravação por voz, o áudio serve só para você não precisar digitar: ele é transcrito enquanto você fala e o texto aparece no campo da carta, para você revisar antes de enviar. O áudio não é salvo no nosso servidor nem no banco de dados. A transcrição é feita pela OpenAI, nos Estados Unidos, que, segundo a própria empresa, não guarda o áudio nem o usa para treinar seus modelos (<a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener noreferrer">fonte, em inglês</a>).
 			</p>
 			<p>
-				<strong>Conexão direta com a OpenAI:</strong> para o texto aparecer enquanto você fala, o seu navegador envia o áudio direto para a OpenAI, sem passar pelo nosso servidor. Por isso, durante a gravação, a OpenAI recebe também o <strong>endereço IP</strong> da sua conexão, como acontece com qualquer site que o navegador acessa. Nosso servidor só cria uma autorização temporária, que vale por poucos segundos, e não recebe o áudio nesse modo.
+				<strong>Conexão direta com a OpenAI:</strong> para o texto aparecer enquanto você fala, o seu navegador envia o áudio direto para a OpenAI, sem passar pelo nosso servidor. Por isso, durante a gravação, a OpenAI recebe também o <strong>endereço IP</strong> da sua conexão, como acontece com qualquer site que o navegador acessa. Nosso servidor só cria uma autorização temporária, que vale por poucos segundos, e não recebe o áudio nesse modo. Antes da primeira gravação da sessão, exibimos um aviso lembrando esse funcionamento.
 			</p>
 			<p>
 				Se a transcrição ao vivo não funcionar no seu navegador, a página usa o modo antigo: o áudio gravado passa pelo nosso servidor, que o envia à OpenAI e o descarta logo depois. Nesse caso a OpenAI não recebe o seu IP. Se preferir que a OpenAI não receba o seu IP, escreva a carta em vez de gravar.
@@ -99,14 +157,18 @@
 
 			<h2>Aceite e tema guardados no seu navegador</h2>
 			<p>
-				Seu aceite fica salvo neste navegador, com a versão da política, para você não precisar
-				marcar de novo. Ao enviar uma carta, a versão aceita também é salva junto dela. Se a política
-				mudar, pedimos de novo. O link "Revogar consentimento", no rodapé, apaga esse aceite,
-				mas não apaga cartas já enviadas. Para isso, use o contato acima.
+				Seu aceite de consentimento fica salvo apenas na sessão atual desta aba
+				(<code>sessionStorage</code>), com a versão da política e sua escolha de salvar ou não
+				no banco. Ao fechar a aba ou o navegador, o aceite é apagado automaticamente, protegendo
+				quem usa computadores compartilhados. Ao enviar uma carta salva, a versão aceita também é
+				registrada junto dela. Se a política mudar, pedimos o aceite novamente. O botão "Revogar
+				consentimento", no rodapé, apaga o aceite desta sessão imediatamente, mas não apaga cartas
+				já salvas — para isso, use o protocolo de autoexclusão ou o contato acima.
 			</p>
 			<p>
-				Se você trocar entre o modo claro e o escuro, essa preferência também fica salva só neste
-				navegador. Ela não é enviada ao nosso servidor, e revogar o consentimento não a apaga.
+				Se você trocar entre o modo claro e o escuro, essa preferência continua salva apenas neste
+				navegador (<code>localStorage</code>). Ela não é enviada ao nosso servidor, e revogar o
+				consentimento não a apaga.
 			</p>
 
 			<h2>Cookies e métricas</h2>
@@ -144,5 +206,6 @@
 				<a href="tel:192">192 (SAMU)</a>.
 			</p>
 		</main>
+		<script src="/javascripts/privacidade.js"></script>
 	</body>
 </html>

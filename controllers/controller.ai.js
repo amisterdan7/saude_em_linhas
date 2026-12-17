@@ -48,19 +48,28 @@ Regras para nivel_risco:
 
 Nunca use nomes pessoais. Nunca faça diagnósticos clínicos.`;
 
-async function analisarRelato(conteudo) {
+function erroCancelamento() {
+  return Object.assign(new Error('Requisição cancelada.'), { name: 'AbortError', code: 'ABORT_ERR' });
+}
+
+async function analisarRelato(conteudo, { signal } = {}) {
+  if (signal?.aborted) throw erroCancelamento();
+
   // Busca os chunks do data.md mais similares no PostgreSQL via service.openai.js
   let similares = [];
   let contextoRAG = '';
   try {
-    const encontrados = await openaiService.buscarContextoSimilar(conteudo, 3);
+    const encontrados = await openaiService.buscarContextoSimilar(conteudo, 3, { signal });
     similares = Array.isArray(encontrados) ? encontrados : [];
     if (similares.length > 0) {
       contextoRAG = similares.map(formatarTrechoRAG).join('\n\n');
     }
   } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') throw err;
     console.warn('Aviso: Busca RAG indisponível no momento, seguindo com análise padrão:', err.message);
   }
+
+  if (signal?.aborted) throw erroCancelamento();
 
   const urlsPermitidas = extrairUrlsPermitidas(similares);
 
@@ -74,16 +83,26 @@ async function analisarRelato(conteudo) {
   ];
 
   // Resposta inválida: tenta de novo uma vez e, se falhar, devolve a carta padrão.
-  // Se a IA nem responder na 1ª tentativa (timeout, rede, erro HTTP), o erro sobe e vira 502.
-  const analise = interpretarResposta(await openaiService.conversarEmJson(mensagens), urlsPermitidas, similares);
+  // Se a IA nem responder na 1ª tentativa (timeout, rede, erro HTTP) ou for cancelada, o erro sobe.
+  const analise = interpretarResposta(
+    await openaiService.conversarEmJson(mensagens, { signal }),
+    urlsPermitidas,
+    similares,
+  );
   if (analise) return analise;
 
+  if (signal?.aborted) throw erroCancelamento();
   console.warn('[IA] resposta inválida, tentando de novo');
   try {
-    const segunda = interpretarResposta(await openaiService.conversarEmJson(mensagens), urlsPermitidas, similares);
+    const segunda = interpretarResposta(
+      await openaiService.conversarEmJson(mensagens, { signal }),
+      urlsPermitidas,
+      similares,
+    );
     if (segunda) return segunda;
     console.warn('[IA] resposta inválida de novo, usando a carta padrão');
   } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') throw err;
     console.warn('[IA] segunda tentativa falhou, usando a carta padrão:', err.message);
   }
   return cartaPadrao();

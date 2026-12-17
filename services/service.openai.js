@@ -23,20 +23,52 @@ const IA_TIMEOUT_MS = Number(process.env.IA_TIMEOUT_MS) || 30000;
 // No pior caso (2 buscas + 2 tentativas do chat = 80 s) a resposta sai antes dos 90 s que o front espera.
 const RAG_TIMEOUT_MS = Math.min(10000, IA_TIMEOUT_MS);
 
-// Faz uma chamada à IA com prazo e sem as repetições automáticas do SDK (que multiplicariam o prazo).
+function erroCancelamento() {
+  return Object.assign(new Error('Requisição cancelada.'), { name: 'AbortError', code: 'ABORT_ERR' });
+}
+
+function combinarSignals(prazoMs, externalSignal) {
+  const timeoutSignal = AbortSignal.timeout(prazoMs);
+  if (!externalSignal) return { signal: timeoutSignal, timeoutSignal, cleanup: () => {} };
+  if (typeof AbortSignal.any === 'function') {
+    return { signal: AbortSignal.any([timeoutSignal, externalSignal]), timeoutSignal, cleanup: () => {} };
+  }
+  const controller = new AbortController();
+  const abortar = () => controller.abort();
+  if (externalSignal.aborted) {
+    controller.abort();
+    return { signal: controller.signal, timeoutSignal, cleanup: () => {} };
+  }
+  timeoutSignal.addEventListener('abort', abortar, { once: true });
+  externalSignal.addEventListener('abort', abortar, { once: true });
+  return {
+    signal: controller.signal,
+    timeoutSignal,
+    cleanup: () => {
+      timeoutSignal.removeEventListener('abort', abortar);
+      externalSignal.removeEventListener('abort', abortar);
+    },
+  };
+}
+
+// Faz uma chamada à IA com prazo, suporte a cancelamento externo e sem repetições automáticas do SDK.
 // O erro repassado só tem metadados: a mensagem do provedor pode conter trechos do relato.
-async function comPrazo(prazoMs, chamar) {
-  const signal = AbortSignal.timeout(prazoMs);
+async function comPrazo(prazoMs, chamar, externalSignal) {
+  if (externalSignal?.aborted) throw erroCancelamento();
+  const { signal, timeoutSignal, cleanup } = combinarSignals(prazoMs, externalSignal);
   try {
     return await chamar({ signal, maxRetries: 0 });
   } catch (err) {
-    if (signal.aborted) throw new Error(`a IA não respondeu em ${prazoMs / 1000} segundos`);
+    if (externalSignal?.aborted) throw erroCancelamento();
+    if (timeoutSignal.aborted) throw new Error(`a IA não respondeu em ${prazoMs / 1000} segundos`);
     throw new Error(`falha na chamada da IA (status ${err.status || '-'}, código ${err.code || err.cause?.code || '-'})`);
+  } finally {
+    cleanup();
   }
 }
 
 // 0. Conversa com a IA pedindo JSON. Devolve o texto bruto ('' se ela não mandar conteúdo).
-async function conversarEmJson(mensagens) {
+async function conversarEmJson(mensagens, { signal } = {}) {
   const res = await comPrazo(IA_TIMEOUT_MS, opcoes => openai.chat.completions.create({
     model: IA_MODEL,
     messages: mensagens,
@@ -44,7 +76,7 @@ async function conversarEmJson(mensagens) {
     // que rejeitam o parâmetro legado max_tokens com 400 unsupported_parameter.
     max_completion_tokens: IA_MAX_TOKENS,
     response_format: { type: 'json_object' }
-  }, opcoes));
+  }, opcoes), signal);
 
   const escolha = res.choices?.[0];
   if (escolha?.finish_reason === 'length') {
@@ -65,8 +97,10 @@ async function gerarEmbeddings(textos, opcoes) {
   return res.data.map(d => d.embedding);
 }
 
-// 2. Garante que os itens iniciais do banco tenham vetor
-async function sincronizarVetoresBanco() {
+// 2. Garante que os itens iniciais do banco tenham vetor (memoizado por instância; limpa em falha)
+let vetoresSincronizadosPromise = null;
+
+async function executarSincronizacaoVetores() {
   await initAndSeed();
   const { rows } = await db.query(`SELECT * FROM recursos_apoio WHERE embedding IS NULL`);
   if (rows.length === 0) return;
@@ -81,6 +115,20 @@ async function sincronizarVetoresBanco() {
       [vetorStr, rows[i].id]
     );
   }
+}
+
+function sincronizarVetoresBanco() {
+  if (!vetoresSincronizadosPromise) {
+    vetoresSincronizadosPromise = executarSincronizacaoVetores().catch(err => {
+      vetoresSincronizadosPromise = null;
+      throw err;
+    });
+  }
+  return vetoresSincronizadosPromise;
+}
+
+function resetarSincronizacaoVetores() {
+  vetoresSincronizadosPromise = null;
 }
 
 // 3. Faz upload do arquivo (.md) na OpenAI, extrai o file_id e salva os chunks no PostgreSQL
@@ -131,10 +179,18 @@ async function uploadArquivoEExtrairChunks(caminhoRelativo = 'static/data.md', c
 }
 
 // 4. Busca no PostgreSQL os chunks mais próximos semanticamente da mensagem do usuário
-async function buscarContextoSimilar(mensagemUsuario, limite = 3) {
+async function buscarContextoSimilar(mensagemUsuario, limite = 3, { signal } = {}) {
+  if (signal?.aborted) throw erroCancelamento();
   await sincronizarVetoresBanco();
+  if (signal?.aborted) throw erroCancelamento();
 
-  const [vetorMsg] = await comPrazo(RAG_TIMEOUT_MS, opcoes => gerarEmbeddings([mensagemUsuario], opcoes));
+  const [vetorMsg] = await comPrazo(
+    RAG_TIMEOUT_MS,
+    opcoes => gerarEmbeddings([mensagemUsuario], opcoes),
+    signal,
+  );
+  if (signal?.aborted) throw erroCancelamento();
+
   const vetorStr = `[${vetorMsg.join(',')}]`;
 
   const { rows: similares } = await db.query(
@@ -156,6 +212,7 @@ module.exports = {
   conversarEmJson,
   gerarEmbeddings,
   sincronizarVetoresBanco,
+  resetarSincronizacaoVetores,
   uploadArquivoEExtrairChunks,
   buscarContextoSimilar
 };

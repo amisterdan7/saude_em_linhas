@@ -9,12 +9,13 @@ const pool = new Pool({
 
 const schema = `
 CREATE TABLE IF NOT EXISTS REGISTROS (
-  ID_RELATO      SERIAL PRIMARY KEY,
-  CONTEUDO       TEXT NOT NULL,
-  ANALISE        VARCHAR(100),
-  NIVEL_URGENCIA INT,
-  CRIADO_EM      DATE NOT NULL DEFAULT CURRENT_DATE,
-  VERSAO_POLITICA VARCHAR(20)
+  ID_RELATO           SERIAL PRIMARY KEY,
+  CONTEUDO            TEXT NOT NULL,
+  ANALISE             VARCHAR(100),
+  NIVEL_URGENCIA      INT,
+  CRIADO_EM           DATE NOT NULL DEFAULT CURRENT_DATE,
+  VERSAO_POLITICA     VARCHAR(20),
+  TOKEN_EXCLUSAO_HASH CHAR(64)
 );
 
 -- Prazo de guarda (LGPD): o relato fica 6 meses no banco e depois é apagado por
@@ -26,6 +27,11 @@ CREATE INDEX IF NOT EXISTS IDX_REGISTROS_CRIADO_EM ON REGISTROS (CRIADO_EM);
 -- Prova do consentimento (LGPD, art. 8º, §2º): qual versão da política a pessoa aceitou.
 -- O aceite vai junto do envio, então a data dele é CRIADO_EM. NULL = relato anterior à coluna.
 ALTER TABLE REGISTROS ADD COLUMN IF NOT EXISTS VERSAO_POLITICA VARCHAR(20);
+
+-- Autoexclusão anônima sem cadastro (LGPD, art. 18, VI): só o hash SHA-256 do código
+-- de exclusão fica guardado no banco; o código em claro é retornado uma única vez ao usuário.
+ALTER TABLE REGISTROS ADD COLUMN IF NOT EXISTS TOKEN_EXCLUSAO_HASH CHAR(64);
+CREATE INDEX IF NOT EXISTS IDX_REGISTROS_TOKEN_EXCLUSAO_HASH ON REGISTROS (TOKEN_EXCLUSAO_HASH);
 
 CREATE TABLE IF NOT EXISTS EMOCAO (
   ID_EMOCAO   SERIAL PRIMARY KEY,

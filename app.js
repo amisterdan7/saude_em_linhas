@@ -7,10 +7,16 @@ const path     = require('path');
 // Inicializa o pool ao subir o app
 require('./services/service.db');
 
-const { enviarRelato } = require('./controllers/controller.report');
+const { enviarRelato, excluirRelato } = require('./controllers/controller.report');
 const { receberAudio, transcreverAudio, criarSessao } = require('./controllers/controller.audio');
 const { naoEncontrado, tratarErro, capturarErros } = require('./middleware/middleware.erros');
-const { limitadorRelato, limitadorTranscricao, limitadorSessao, configurarProxy } = require('./middleware/middleware.limites');
+const {
+  limitadorRelato,
+  limitadorExclusao,
+  limitadorTranscricao,
+  limitadorSessao,
+  configurarProxy,
+} = require('./middleware/middleware.limites');
 const { cabecalhosSeguranca } = require('./middleware/middleware.seguranca');
 const middlewareMetricas = require('./middleware/middleware.metricas');
 
@@ -32,8 +38,9 @@ app.use(middlewareMetricas);
 const indexRouter = require('./routes/index');
 app.use('/', indexRouter);
 
-// Único endpoint de escrita — anônimo por design
+// Endpoints de escrita e autoexclusão — anônimos por design
 app.post('/relato', limitadorRelato, capturarErros(enviarRelato));
+app.delete('/relato', limitadorExclusao, capturarErros(excluirRelato));
 
 // Áudio → texto (o áudio fica só em memória; o texto volta para a caixa do relato)
 app.post('/transcrever', limitadorTranscricao, receberAudio, capturarErros(transcreverAudio));
