@@ -105,6 +105,45 @@
 				precisaremos de informações como um trecho do texto e o dia aproximado do envio para tentar localizá-la.
 			</p>
 
+			<section class="self-delete-box" aria-labelledby="selfDeleteTitle">
+				<h3 id="selfDeleteTitle">Apagar uma carta já enviada</h3>
+				<p>
+					Se você salvou sua carta anteriormente e guardou o código de protocolo, pode excluí-la do banco de dados aqui mesmo.
+				</p>
+				<form id="selfDeleteForm" class="self-delete-form" novalidate>
+					<label for="deletionCodeInput">Código de autoexclusão</label>
+					<div class="self-delete-row">
+						<input
+							type="text"
+							id="deletionCodeInput"
+							name="codigo_exclusao"
+							maxlength="13"
+							autocomplete="off"
+							spellcheck="false"
+							placeholder="SEL-XXXX-XXXX"
+							aria-describedby="deletionCodeHelp"
+						/>
+						<button type="button" class="btn-reset btn-danger-outline" id="privacyDeleteBtn">
+							Apagar minha carta
+						</button>
+					</div>
+					<p id="deletionCodeHelp" class="self-delete-help">
+						Formato: SEL-XXXX-XXXX (letras maiúsculas e números de 2 a 9, sem 0, 1, I ou O).
+					</p>
+					<div class="deletion-confirm hidden" id="privacyConfirmBox" role="group" aria-label="Confirmar exclusão permanente">
+						<span>Tem certeza? Esta ação apaga sua carta permanentemente do banco de dados e não pode ser desfeita.</span>
+						<div class="deletion-confirm-btns">
+							<button type="button" class="btn-reset btn-danger-solid" id="privacyConfirmBtn">
+								Confirmar exclusão permanente
+							</button>
+							<button type="button" class="btn-reset" id="privacyCancelBtn">Cancelar</button>
+						</div>
+					</div>
+					<p id="privacyDeleteError" class="form-error hidden" role="alert"></p>
+					<p id="privacyDeleteStatus" class="deletion-status" role="status" aria-live="polite"></p>
+				</form>
+			</section>
+
 			<h2>Gravação por voz</h2>
 			<p>
 				Se você usar a gravação por voz, o áudio serve só para você não precisar digitar: ele é transcrito enquanto você fala e o texto aparece no campo da carta, para você revisar antes de enviar. O áudio não é salvo no nosso servidor nem no banco de dados. A transcrição é feita pela OpenAI, nos Estados Unidos, que, segundo a própria empresa, não guarda o áudio nem o usa para treinar seus modelos (<a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener noreferrer">fonte, em inglês</a>).
@@ -167,5 +206,6 @@
 				<a href="tel:192">192 (SAMU)</a>.
 			</p>
 		</main>
+		<script src="/javascripts/privacidade.js"></script>
 	</body>
 </html>

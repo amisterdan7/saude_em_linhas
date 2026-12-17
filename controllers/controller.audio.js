@@ -73,6 +73,7 @@ function receberAudio(req, res, next) {
 }
 
 async function transcreverAudio(req, res) {
+  res.set('Cache-Control', 'no-store');
   const { consentimento_ia, consentimento_internacional, aceite_politica, versao_politica } = req.body || {};
 
   // LGPD: mesmos aceites obrigatórios do POST /relato (no multipart chegam como texto "true")
@@ -108,6 +109,7 @@ async function transcreverAudio(req, res) {
 // falando direto com a OpenAI. Devolve só o token e os dados da sessão, nunca a chave da API.
 // O token não vai para log; a resposta não pode ficar em cache.
 async function criarSessao(req, res) {
+  res.set('Cache-Control', 'no-store');
   const { consentimento_ia, consentimento_internacional, aceite_politica, versao_politica } = req.body || {};
 
   // LGPD: mesmos aceites obrigatórios do POST /relato (aqui o corpo é JSON, então são booleanos)

@@ -1326,6 +1326,57 @@ h2.resp-label,
 .policy a {
  color: var(--accent-text);
 }
+.self-delete-box {
+ margin: 18px 0 24px;
+ padding: 18px 20px;
+ border-radius: 14px;
+ border: 1px solid var(--border);
+ background: var(--surface);
+}
+.self-delete-box h3 {
+ font-size: 1rem;
+ margin-bottom: 6px;
+ color: var(--text-hi);
+}
+.self-delete-form {
+ display: flex;
+ flex-direction: column;
+ gap: 8px;
+ margin-top: 10px;
+}
+.self-delete-form label {
+ font-size: 0.86rem;
+ font-weight: 700;
+ color: var(--text);
+}
+.self-delete-row {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 10px;
+ align-items: center;
+}
+.self-delete-row input {
+ min-height: 44px;
+ padding: 8px 14px;
+ border-radius: 10px;
+ border: 1px solid var(--field-border);
+ background: var(--card-surface);
+ color: var(--card-text);
+ font-family: "Courier Prime", monospace;
+ font-size: 0.96rem;
+ letter-spacing: 0.08em;
+ text-transform: uppercase;
+ width: 220px;
+ max-width: 100%;
+}
+.self-delete-row input::placeholder {
+ color: var(--card-placeholder);
+}
+.self-delete-help {
+ font-size: 0.8rem;
+ color: var(--text-muted);
+ margin-bottom: 0;
+}
 .error-stack {
 	overflow-x: auto;
 	font-size: 0.8rem;
