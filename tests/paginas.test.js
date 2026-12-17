@@ -41,6 +41,12 @@ describe('Páginas e informações da API', () => {
     expect(res.text).toContain('SEL-XXXX-XXXX');
     expect(res.text).toContain('15 dias');
     expect(res.text).toMatch(/se a IA falhar/i);
+    // Seção de autoexclusão pós-sessão com script externo e sem handlers inline (CSP estrita)
+    expect(res.text).toContain('Apagar uma carta já enviada');
+    expect(res.text).toContain('id="selfDeleteForm"');
+    expect(res.text).toContain('id="deletionCodeInput"');
+    expect(res.text).toContain('<script src="/javascripts/privacidade.js"></script>');
+    expect(res.text).not.toMatch(/<[^>]+\son[a-z]+=/i);
     expect(res.text).not.toContain('A carta é salva mesmo quando a resposta da inteligência');
     expect(res.text).not.toContain('Hoje não contamos acessos');
     // Nada de rascunho, contato provisório ou aviso interno na página pública

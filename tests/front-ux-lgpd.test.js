@@ -1,10 +1,12 @@
-// Testes de UX (Nielsen) e Privacidade (LGPD) no front-end (main.js + views + CSP).
+// Testes de UX (Nielsen) e Privacidade (LGPD) no front-end (main.js + privacidade.js + views + CSP).
 const fs = require('fs');
 const path = require('path');
-const { criarAmbiente, flush, MAIN_JS, AUDIO_JS } = require('./mocks/front');
+const vm = require('vm');
+const { criarAmbiente, flush, FakeElement, MAIN_JS, AUDIO_JS } = require('./mocks/front');
 
 const INDEX_EJS = fs.readFileSync(path.join(__dirname, '..', 'views', 'index.ejs'), 'utf8');
 const PRIVACIDADE_EJS = fs.readFileSync(path.join(__dirname, '..', 'views', 'privacidade.ejs'), 'utf8');
+const PRIVACIDADE_JS = fs.readFileSync(path.join(__dirname, '..', 'public', 'javascripts', 'privacidade.js'), 'utf8');
 const STYLE_CSS = fs.readFileSync(path.join(__dirname, '..', 'public', 'stylesheets', 'style.css'), 'utf8');
 
 const envs = [];
@@ -282,6 +284,55 @@ describe('Conformidade de CSP, segurança e contraste CSS', () => {
     expect(ocorrenciasMain.length).toBeLessThanOrEqual(3);
     expect(MAIN_JS).not.toMatch(/insertAdjacentHTML|outerHTML\s*=/);
     expect(AUDIO_JS).not.toMatch(/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=/);
+    expect(PRIVACIDADE_JS).not.toMatch(/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=/);
+  });
+
+  test('formulário de autoexclusão pós-sessão em /privacidade (privacidade.js) valida formato estrito, confirma em 2 etapas e envia DELETE /relato', async () => {
+    const doc = { activeElement: null, getElementById: null };
+    const ids = [
+      'selfDeleteForm', 'deletionCodeInput', 'privacyDeleteBtn',
+      'privacyConfirmBox', 'privacyConfirmBtn', 'privacyCancelBtn',
+      'privacyDeleteStatus', 'privacyDeleteError',
+    ];
+    const els = new Map(ids.map(id => [id, new FakeElement(id, doc)]));
+    els.get('privacyConfirmBox').classList.add('hidden');
+    els.get('privacyDeleteError').classList.add('hidden');
+    doc.getElementById = id => els.get(id) || null;
+
+    const fetchMock = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ excluido: true, mensagem: 'Seu relato foi excluído permanentemente do banco de dados.' }),
+    });
+
+    vm.runInNewContext(PRIVACIDADE_JS, { document: doc, fetch: fetchMock });
+
+    // Rejeita código com caractere ambíguo (0, 1, I, O)
+    els.get('deletionCodeInput').value = 'sel-0abc-2345';
+    els.get('privacyDeleteBtn').click();
+    expect(els.get('privacyDeleteError').classList.contains('hidden')).toBe(false);
+    expect(els.get('privacyConfirmBox').classList.contains('hidden')).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Código válido abre confirmação em 2 etapas antes de chamar fetch
+    els.get('deletionCodeInput').value = '  sel-ab23-cd45  ';
+    els.get('privacyDeleteBtn').click();
+    expect(els.get('privacyDeleteError').classList.contains('hidden')).toBe(true);
+    expect(els.get('privacyConfirmBox').classList.contains('hidden')).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Confirmar chama DELETE /relato com código normalizado
+    els.get('privacyConfirmBtn').click();
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/relato', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codigo_exclusao: 'SEL-AB23-CD45' }),
+    });
+    expect(els.get('deletionCodeInput').value).toBe('');
+    expect(els.get('privacyDeleteStatus').textContent).toMatch(/excluído permanentemente/i);
   });
 
   test('style.css não sobrescreve textarea::placeholder com cor fixa #55657c', () => {

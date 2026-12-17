@@ -63,7 +63,8 @@ describe('POST /relato — análise e persistência LGPD', () => {
     const res = await request(app).post('/relato').send({ ...CONSENTIMENTO, conteudo: TEXTO_VALIDO });
 
     expect(res.status).toBe(200);
-    expect(res.body.codigo_exclusao).toMatch(/^SEL-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body.codigo_exclusao).toMatch(/^SEL-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
     expect(res.body).toEqual({
       conselho: ia.analisePadrao.conselho,
       nivel_urgencia: 1,
@@ -229,6 +230,7 @@ describe('DELETE /relato — autoexclusão anônima (LGPD, art. 18, VI)', () => 
     const res = await request(app).delete('/relato').send({ codigo_exclusao: '  sel-ab23-cd45  ' });
 
     expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toEqual({
       excluido: true,
       mensagem: 'Seu relato foi excluído permanentemente do banco de dados.',
@@ -250,8 +252,12 @@ describe('DELETE /relato — autoexclusão anônima (LGPD, art. 18, VI)', () => 
     ['código ausente', { codigo_exclusao: '' }],
     ['não string', { codigo_exclusao: 12345678 }],
     ['formato inválido', { codigo_exclusao: 'INVALIDO-123' }],
-    ['prefixo errado', { codigo_exclusao: 'ABC-1234-5678' }],
-    ['curto demais', { codigo_exclusao: 'SEL-123-4567' }],
+    ['prefixo errado', { codigo_exclusao: 'ABC-2345-6789' }],
+    ['curto demais', { codigo_exclusao: 'SEL-234-5678' }],
+    ['caractere ambíguo 0', { codigo_exclusao: 'SEL-0ABC-2345' }],
+    ['caractere ambíguo 1', { codigo_exclusao: 'SEL-1ABC-2345' }],
+    ['caractere ambíguo I', { codigo_exclusao: 'SEL-IABC-2345' }],
+    ['caractere ambíguo O', { codigo_exclusao: 'SEL-OABC-2345' }],
   ])('payload inválido (%s) → 400 sem tocar no banco', async (_caso, corpo) => {
     const res = await request(app).delete('/relato').send(corpo);
 
@@ -306,6 +312,58 @@ describe('DELETE /relato — autoexclusão anônima (LGPD, art. 18, VI)', () => 
     } finally {
       if (original === undefined) delete process.env.RATE_LIMIT_ATIVO;
       else process.env.RATE_LIMIT_ATIVO = original;
+    }
+  });
+});
+
+describe('POST /relato — cancelamento de conexão (sem gravação fantasma)', () => {
+  test('fechamento prematuro da conexão aborta a chamada à IA e NÃO executa INSERT INTO REGISTROS', async () => {
+    const http = require('http');
+    let sinalRecebido;
+    let iaChamada;
+    const iaPronta = new Promise(resolve => { iaChamada = resolve; });
+
+    ia.chat.mockImplementationOnce((_corpo, opcoes) => {
+      sinalRecebido = opcoes.signal;
+      iaChamada();
+      return new Promise((_resolve, reject) => {
+        opcoes.signal.addEventListener('abort', () => {
+          reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+        });
+      });
+    });
+
+    const servidor = http.createServer(app);
+    await new Promise(ok => servidor.listen(0, '127.0.0.1', ok));
+    try {
+      const payload = JSON.stringify({ ...CONSENTIMENTO, conteudo: TEXTO_VALIDO });
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: servidor.address().port,
+        path: '/relato',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+        },
+      });
+      req.on('error', () => {});
+      req.write(payload);
+      req.end();
+
+      await iaPronta;
+      expect(sinalRecebido.aborted).toBe(false);
+
+      // Simula usuário clicando em Cancelar (aborta o fetch no navegador)
+      req.destroy();
+      await new Promise(r => setTimeout(r, 80));
+
+      expect(sinalRecebido.aborted).toBe(true);
+      expect(chamadasInsertRelato()).toHaveLength(0);
+      expect(console.error).not.toHaveBeenCalledWith('[IA]', expect.anything());
+    } finally {
+      servidor.closeAllConnections();
+      await new Promise(ok => servidor.close(ok));
     }
   });
 });

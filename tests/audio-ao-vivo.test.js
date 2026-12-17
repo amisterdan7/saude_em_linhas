@@ -114,6 +114,34 @@ describe('modo ao vivo — conexão', () => {
   test('o código não usa innerHTML (só textContent)', () => {
     expect(AUDIO_JS).not.toMatch(/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=/);
   });
+
+  test('modo ao vivo não duplica createMediaStreamSource e alimenta medidor visual via RMS do AudioWorklet', async () => {
+    const env = criarAmbiente({ aoVivo: true, comAnalisador: true });
+    envs.push(env);
+    env.aceitarConsentimentos();
+    env.fetchMock.mockResolvedValueOnce(resposta(200, SESSAO));
+
+    const ws = await comecar(env);
+    expect(ws.readyState).toBe(1);
+
+    // Apenas uma chamada createMediaStreamSource (para o AudioWorkletNode) e zero createAnalyser
+    expect(env.contextos[0].createMediaStreamSource).toHaveBeenCalledTimes(1);
+    expect(env.contextos[0].createAnalyser).not.toHaveBeenCalled();
+    expect(oculto(env, 'micMeter')).toBe(false);
+    expect(el(env, 'micMeter').dataset.nivel).toBe('0');
+
+    // Bloco com fala alimenta o medidor visual via RMS sem AnalyserNode
+    env.nos[0].entregar(fala());
+    expect(Number(el(env, 'micMeter').dataset.nivel)).toBeGreaterThan(0);
+    expect(el(env, 'micBar1').classList.contains('active')).toBe(true);
+  });
+
+  test('audio-pcm.js transfere o Float32Array com zero-copy via transferable list', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const pcmJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'javascripts', 'audio-pcm.js'), 'utf8');
+    expect(pcmJs).toContain('this.port.postMessage(this.bloco, [this.bloco.buffer])');
+  });
 });
 
 describe('modo ao vivo — texto', () => {

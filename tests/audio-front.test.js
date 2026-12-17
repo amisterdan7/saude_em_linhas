@@ -236,22 +236,46 @@ test('enviar a carta durante a gravação para a gravação, solta o microfone e
 });
 
 describe('resiliência de voz, telemetria visual e aviso Just-in-Time', () => {
-  test('exibe aviso Just-in-Time antes da primeira gravação da sessão e inicia após confirmar', async () => {
-    const env = criarAmbiente();
+  test('Plano B (sem modo ao vivo) NÃO exibe aviso Just-in-Time de exposição de IP à OpenAI', async () => {
+    const env = criarAmbiente(); // aoVivo = false
     envs.push(env);
     env.aceitarConsentimentos({ avisoVoz: false });
 
     env.elements.get('micStart').click();
     await flush();
 
-    // Ainda não pediu microfone nem gravou: abriu aviso JIT
-    expect(env.recorders).toHaveLength(0);
+    expect(env.elements.get('micJitNotice').classList.contains('hidden')).toBe(true);
+    expect(env.recorders).toHaveLength(1);
+    expect(env.recorders[0].state).toBe('recording');
+  });
+
+  test('no modo ao vivo, exibe aviso Just-in-Time antes da primeira gravação da sessão e inicia após confirmar', async () => {
+    const env = criarAmbiente({ aoVivo: true });
+    envs.push(env);
+    env.aceitarConsentimentos({ avisoVoz: false });
+    env.fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        token: 'ek_teste',
+        expira_em: 1900000000,
+        url: 'wss://api.openai.com/v1/realtime?intent=transcription',
+        amostragem: 24000,
+      }),
+    });
+
+    env.elements.get('micStart').click();
+    await flush();
+
+    // Ainda não pediu microfone nem sessão: abriu aviso JIT
+    expect(env.fetchMock).not.toHaveBeenCalled();
+    expect(env.sockets).toHaveLength(0);
     expect(env.elements.get('micJitNotice').classList.contains('hidden')).toBe(false);
 
     // Cancelar fecha o aviso sem gravar
     env.elements.get('micJitCancel').click();
     expect(env.elements.get('micJitNotice').classList.contains('hidden')).toBe(true);
-    expect(env.recorders).toHaveLength(0);
+    expect(env.sockets).toHaveLength(0);
 
     // Clicar de novo e confirmar grava e persiste flag em sessionStorage
     env.elements.get('micStart').click();
@@ -261,7 +285,7 @@ describe('resiliência de voz, telemetria visual e aviso Just-in-Time', () => {
     expect(env.elements.get('micJitNotice').classList.contains('hidden')).toBe(true);
     expect(env.sessionStore.get('saude-em-linhas:aviso-voz')).toBe('1');
     expect(env.localStorageMock.setItem).not.toHaveBeenCalled();
-    expect(env.recorders).toHaveLength(1);
+    expect(env.sockets).toHaveLength(1);
   });
 
   test('botão DESCARTAR durante gravação para, solta microfone e não vai para revisão nem transcrição', async () => {

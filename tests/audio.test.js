@@ -38,10 +38,11 @@ afterEach(() => {
 });
 
 describe('POST /transcrever — sucesso', () => {
-  test('áudio válido de exemplo (voz sintética) → 200 com { texto, cortado: false }', async () => {
+  test('áudio válido de exemplo (voz sintética) → 200 com { texto, cortado: false } e Cache-Control: no-store', async () => {
     const res = await enviar(EXEMPLO);
 
     expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toEqual({ texto: TRANSCRICAO, cortado: false });
 
     // o provedor recebeu exatamente o áudio enviado

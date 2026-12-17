@@ -178,25 +178,22 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = fals
       this.state = 'running';
       this.destination = {};
       this.audioWorklet = { addModule: jest.fn(async () => {}) };
+      this.createMediaStreamSource = jest.fn(() => ({ connect() {}, disconnect() {} }));
+      this.createGain = jest.fn(() => ({ gain: { value: 1 }, connect() {}, disconnect() {} }));
       this.close = jest.fn(async () => { this.state = 'closed'; });
+      if (comAnalisador) {
+        this.createAnalyser = jest.fn(() => ({
+          fftSize: 256,
+          connect() {},
+          disconnect() {},
+          getFloatTimeDomainData(arr) {
+            arr.fill(amplitudeAnalisador);
+          },
+        }));
+      }
       contextos.push(this);
     }
     resume() { this.state = 'running'; return Promise.resolve(); }
-    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
-    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
-  }
-
-  if (comAnalisador) {
-    FakeAudioContext.prototype.createAnalyser = function () {
-      return {
-        fftSize: 256,
-        connect() {},
-        disconnect() {},
-        getFloatTimeDomainData(arr) {
-          arr.fill(amplitudeAnalisador);
-        },
-      };
-    };
   }
 
   class FakeWebSocket {
