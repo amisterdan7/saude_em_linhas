@@ -61,6 +61,8 @@ test('chama o endpoint da IA_API_URL pedindo JSON', async () => {
   expect(res.body.conselho).toBe('Olá, tudo bem?');
   expect(chamadasChat()).toHaveLength(1);
   expect(chamadasChat()[0].corpo.response_format).toEqual({ type: 'json_object' });
+  expect(chamadasChat()[0].corpo.max_completion_tokens).toBeGreaterThan(0);
+  expect(chamadasChat()[0].corpo.max_tokens).toBeUndefined();
 });
 
 test.each([

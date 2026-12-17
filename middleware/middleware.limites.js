@@ -34,8 +34,9 @@ function criarLimitador({ janelaMs, max, mensagem } = {}) {
     handler: (req, res, next, opcoes) => {
       res.status(opcoes.statusCode).json({ erro: texto });
     },
-    // A validação "ip" da biblioteca registra o valor de req.ip quando ele é inválido
-    validate: { ip: false },
+    // A validação "ip" da biblioteca registra o valor de req.ip quando ele é inválido;
+    // "forwardedHeader" dispara ValidationError na Vercel, que envia Forwarded junto com X-Forwarded-For.
+    validate: { ip: false, forwardedHeader: false },
   });
 }
 
