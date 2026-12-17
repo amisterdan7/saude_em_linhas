@@ -426,7 +426,7 @@
 			return;
 		}
 
-		if (!avisoVozAceito() && ui.jitNotice) {
+		if (modoAoVivo && !avisoVozAceito() && ui.jitNotice) {
 			ui.jitNotice.classList.remove("hidden");
 			ui.jitConfirm?.focus();
 			anunciar(
@@ -707,12 +707,10 @@
 			sessao.no.connect(mudo);
 			mudo.connect(contexto.destination);
 
-			// Medidor visual (AnalyserNode quando disponível; fallback usa RMS do processarAudio)
-			iniciarMedidorAudio(stream, contexto);
-			if (!medidor) {
-				if (ui.meter) ui.meter.classList.remove("hidden");
-				iniciarMonitorSilencio();
-			}
+			// Modo ao vivo usa o RMS calculado em processarAudio() como fonte única do medidor e do silêncio
+			if (ui.meter) ui.meter.classList.remove("hidden");
+			atualizarMedidorVisual(0);
+			iniciarMonitorSilencio();
 		} catch (err) {
 			if (aoVivo !== sessao || pedido !== geracao) return;
 			if (err instanceof ErroSessao && !err.planoB) {

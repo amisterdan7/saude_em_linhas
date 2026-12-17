@@ -18,7 +18,7 @@ class ColetorPcm extends AudioWorkletProcessor {
 			for (let i = 0; i < canal.length; i++) {
 				this.bloco[this.usado++] = canal[i];
 				if (this.usado === TAMANHO_BLOCO) {
-					this.port.postMessage(this.bloco);
+					this.port.postMessage(this.bloco, [this.bloco.buffer]);
 					this.bloco = new Float32Array(TAMANHO_BLOCO);
 					this.usado = 0;
 				}
