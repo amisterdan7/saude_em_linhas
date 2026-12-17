@@ -319,6 +319,8 @@ describe('modo ao vivo — plano B', () => {
     expect(env.recorders[0].state).toBe('recording');
     expect(env.recorders[0].stream).toBe(env.streams[0]); // mesmo microfone, sem pedir de novo
     expect(el(env, 'micMessage').textContent).toMatch(/não está disponível.*TRANSCREVER/);
+    expect(el(env, 'micMessage').classList.contains('mic-message-info')).toBe(true);
+    expect(el(env, 'micMessage').classList.contains('mic-message-error')).toBe(false);
     await new Promise(r => setTimeout(r, 60));
     expect(el(env, 'micStatus').textContent).toMatch(/não está disponível/);
 
@@ -361,6 +363,8 @@ describe('modo ao vivo — plano B', () => {
     expect(el(env, 'micLive').textContent).toBe('');
     expect(env.recorders).toHaveLength(1);
     expect(el(env, 'micMessage').textContent).toMatch(/caiu/);
+    expect(el(env, 'micMessage').classList.contains('mic-message-info')).toBe(true);
+    expect(el(env, 'micMessage').classList.contains('mic-message-error')).toBe(false);
   });
 
   test('erro da OpenAI na sessão aberta → plano B', async () => {
@@ -370,6 +374,8 @@ describe('modo ao vivo — plano B', () => {
     await esperar();
     expect(ws.readyState).toBe(3);
     expect(env.recorders).toHaveLength(1);
+    expect(el(env, 'micMessage').classList.contains('mic-message-info')).toBe(true);
+    expect(el(env, 'micMessage').classList.contains('mic-message-error')).toBe(false);
   });
 
   test('consentimento recusado pelo servidor (400) não cai para o plano B', async () => {
@@ -380,6 +386,8 @@ describe('modo ao vivo — plano B', () => {
     expect(env.recorders).toHaveLength(0);
     expect(env.streams[0].getTracks()[0].stop).toHaveBeenCalled();
     expect(el(env, 'micMessage').textContent).toBe('A Política de Privacidade mudou.');
+    expect(el(env, 'micMessage').classList.contains('mic-message-error')).toBe(true);
+    expect(el(env, 'micMessage').classList.contains('mic-message-info')).toBe(false);
   });
 
   test('sem WebSocket no navegador → só o fluxo antigo, sem pedir sessão', async () => {

@@ -343,4 +343,112 @@ describe('Conformidade de CSP, segurança e contraste CSS', () => {
       expect(bloco).not.toContain('#55657c');
     }
   });
+
+  test('ajustes finos de UX: microcopy de #micNote, destaque de .starter-confirm e variante .mic-message-info no CSS', () => {
+    expect(INDEX_EJS).toContain(
+      'Sua voz nunca é salva: o arquivo de áudio é descartado assim que vira texto na caixa.',
+    );
+    expect(STYLE_CSS).toContain('.btn-send.btn-send-muted');
+    expect(STYLE_CSS).toContain('.mic-message-info');
+    expect(STYLE_CSS).toContain('--info-bg:');
+    expect(STYLE_CSS).toContain('--confirm-border:');
+    expect(STYLE_CSS).toMatch(/\.starter-confirm-actions\s+\.btn-small\s*\{[^}]*min-height:\s*44px/);
+  });
+});
+
+describe('Ajustes finos de UX — hierarquia de envio e limpeza de erro/offline anterior', () => {
+  test('#sendBtn usa .btn-send-muted abaixo de MIN_CHARS ou com #micReview aberto, mas continua clicável para validar', () => {
+    const env = criarAmbiente();
+    envs.push(env);
+    env.aceitarConsentimentos();
+
+    const input = env.elements.get('letterInput');
+    const sendBtn = env.elements.get('sendBtn');
+    const micSlot = env.elements.get('micSlot');
+    const micReview = env.elements.get('micReview');
+
+    // Inicialmente vazio (< 10 caracteres) → visual discreto, mas clicável
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(true);
+    sendBtn.click();
+    expect(env.elements.get('formError').classList.contains('hidden')).toBe(false);
+
+    // Ao atingir >= 10 caracteres sem #micReview → destaque primário completo
+    input.value = 'Texto válido com mais de dez caracteres.';
+    input.dispatchEvent({ type: 'input' });
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+
+    // Enquanto #micReview está visível → #sendBtn volta ao estado discreto
+    micReview.classList.remove('hidden');
+    micSlot.dispatchEvent({ type: 'saude:audio-estado', detail: { estado: 'revisando' } });
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(true);
+
+    // Ao sair da revisão com texto válido → destaque primário volta
+    micReview.classList.add('hidden');
+    micSlot.dispatchEvent({ type: 'saude:audio-estado', detail: { estado: 'parado' } });
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+  });
+
+  test('zerar o campo de texto ou iniciar nova gravação limpa #errorBox e resposta offline anterior, mas preserva carta gerada com sucesso pela IA', async () => {
+    const env = criarAmbiente();
+    envs.push(env);
+    env.aceitarConsentimentos();
+
+    const input = env.elements.get('letterInput');
+
+    // 1) Falha 502 gera #errorBox + resposta offline (#offlineBadge visível)
+    env.fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      json: async () => ({ erro: 'Serviço indisponível no momento.' }),
+    });
+    input.value = 'Estou esgotado depois de um dia muito intenso no trabalho.';
+    input.dispatchEvent({ type: 'input' });
+    env.elements.get('sendBtn').click();
+    await flush();
+
+    expect(env.elements.get('errorBox').classList.contains('hidden')).toBe(false);
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(false);
+    expect(env.elements.get('offlineBadge').classList.contains('hidden')).toBe(false);
+    expect(env.elements.get('cvvBar').classList.contains('hidden')).toBe(false);
+
+    // Zerar o campo limpa erro e resposta offline automaticamente
+    input.value = '';
+    input.dispatchEvent({ type: 'input' });
+    expect(env.elements.get('errorBox').classList.contains('hidden')).toBe(true);
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(true);
+    expect(env.elements.get('cvvBar').classList.contains('hidden')).toBe(true);
+
+    // 2) Nova falha 502 → evento saude:audio-iniciado também limpa erro e resposta offline
+    env.fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      json: async () => ({ erro: 'Serviço indisponível.' }),
+    });
+    input.value = 'Segunda tentativa após erro anterior na IA.';
+    input.dispatchEvent({ type: 'input' });
+    env.elements.get('sendBtn').click();
+    await flush();
+    expect(env.elements.get('errorBox').classList.contains('hidden')).toBe(false);
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(false);
+
+    env.elements.get('micSlot').dispatchEvent({ type: 'saude:audio-iniciado' });
+    expect(env.elements.get('errorBox').classList.contains('hidden')).toBe(true);
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(true);
+    expect(env.elements.get('cvvBar').classList.contains('hidden')).toBe(true);
+
+    // 3) Carta gerada com sucesso pela IA (#offlineBadge oculto) NÃO some ao limpar texto ou iniciar áudio
+    env.fetchMock.mockResolvedValueOnce(respostaCarta());
+    input.value = 'Terceira tentativa com resposta bem-sucedida da IA.';
+    input.dispatchEvent({ type: 'input' });
+    env.elements.get('sendBtn').click();
+    await flush();
+
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(false);
+    expect(env.elements.get('offlineBadge').classList.contains('hidden')).toBe(true);
+
+    input.value = '';
+    input.dispatchEvent({ type: 'input' });
+    env.elements.get('micSlot').dispatchEvent({ type: 'saude:audio-iniciado' });
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(false);
+  });
 });

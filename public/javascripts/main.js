@@ -206,6 +206,7 @@ function loadConsent() {
 	mandatoryConsents.forEach((box) => (box.checked = sessionConsentAccepted));
 	if (consentSave) consentSave.checked = sessionSaveAllowed;
 	updateConsentUI();
+	updateSendVisualState();
 }
 
 function persistConsent(accepted, saveAllowed) {
@@ -220,6 +221,7 @@ function persistConsent(accepted, saveAllowed) {
 		removeSessionStorage(CONSENT_KEY);
 	}
 	updateConsentUI();
+	updateSendVisualState();
 }
 
 function updateConsentUI() {
@@ -437,6 +439,38 @@ function findPersonalData(text) {
 	return found;
 }
 
+function updateSendVisualState() {
+	if (!sendBtn) return;
+	const textReady = input.value.trim().length >= MIN_CHARS;
+	const micReviewOpen = Boolean($("micReview") && !$("micReview").classList.contains("hidden"));
+	sendBtn.classList.toggle("btn-send-muted", !sending && (!textReady || micReviewOpen));
+}
+
+function clearPreviousFailureUI() {
+	const errorBox = $("errorBox");
+	if (errorBox && !errorBox.classList.contains("hidden")) {
+		errorBox.classList.add("hidden");
+		if ($("errorMessage")) $("errorMessage").textContent = "";
+	}
+	const resultGrid = $("resultGrid");
+	const offlineBadge = $("offlineBadge");
+	const showingOffline = Boolean(
+		resultGrid &&
+		!resultGrid.classList.contains("hidden") &&
+		offlineBadge &&
+		!offlineBadge.classList.contains("hidden"),
+	);
+	if (showingOffline) {
+		stopTyping();
+		clearResetConfirm();
+		currentLetter = "";
+		resultGrid.classList.add("hidden");
+		showCvvBar(false);
+		if ($("responseText")) $("responseText").textContent = "";
+		if ($("actionStatus")) $("actionStatus").textContent = "";
+	}
+}
+
 function updateCounter() {
 	const length = input.value.length;
 	$("charCount").textContent = `${length}/${MAX_CHARS} caracteres`;
@@ -446,6 +480,7 @@ function updateCounter() {
 		for (let i = 0; i < 5; i++) dots.push(el("div", i < active ? "dot active" : "dot"));
 	}
 	$("dots").replaceChildren(...dots);
+	updateSendVisualState();
 }
 
 function showFormError(message, field) {
@@ -515,6 +550,7 @@ function setSending(value) {
 		stopProgressSteps();
 	}
 	updateConsentUI();
+	updateSendVisualState();
 }
 
 function cancelSend() {
@@ -955,6 +991,7 @@ function handleReset() {
 input.addEventListener("input", () => {
 	updateCounter();
 	clearFormError();
+	if (!input.value.trim()) clearPreviousFailureUI();
 });
 
 input.addEventListener("keydown", (e) => {
@@ -999,10 +1036,12 @@ consentModal?.addEventListener("click", (e) => {
 	if (e.target === consentModal) closeConsentModal({ restoreFocus: true });
 });
 
-// Solicitação de consentimento vinda de audio.js (microfone)
+// Solicitação de consentimento e sincronização de estado vindas de audio.js (microfone)
 $("micSlot")?.addEventListener("saude:solicitar-consentimento", (e) => {
 	openConsentModal(e.detail?.origem || $("micStart"), e.detail?.aoAceitar || null);
 });
+$("micSlot")?.addEventListener("saude:audio-estado", updateSendVisualState);
+$("micSlot")?.addEventListener("saude:audio-iniciado", clearPreviousFailureUI);
 
 // Ações principais
 $("cancelSendBtn")?.addEventListener("click", cancelSend);

@@ -113,7 +113,7 @@ function criarAmbiente({ tamanhoBlob = 128, aoVivo = false, comAnalisador = fals
 
   for (const id of [
     'consentModal', 'consentError', 'consentStatus', 'starterConfirm', 'sendProgress',
-    'deletionPanel', 'deleteConfirmBox', 'resultGrid', 'errorBox', 'cvvBar', 'skipBtn',
+    'deletionPanel', 'deleteConfirmBox', 'resultGrid', 'offlineBadge', 'errorBox', 'cvvBar', 'skipBtn',
     'micSlot', 'micRecording', 'micMeter', 'micReview', 'micUndo', 'micLive',
     'micJitNotice', 'micNote', 'micMessage', 'micErrorActions', 'formError',
   ]) {

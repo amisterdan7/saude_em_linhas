@@ -147,7 +147,7 @@ describe('Página — modo ao vivo', () => {
     const res = await request(app).get('/');
     expect(res.text).toMatch(/id="micLive" aria-live="polite"/);
     expect(res.text).toMatch(/id="micUndo" aria-label="Desfazer[^"]*"/);
-    expect(res.text).toContain('Seu áudio é transformado em texto e descartado. Ele não é salvo.');
+    expect(res.text).toContain('Sua voz nunca é salva: o arquivo de áudio é descartado assim que vira texto na caixa.');
     expect(res.text).toMatch(/endereço IP/);
     expect(res.text).toContain('data-versao="v4"');
   });

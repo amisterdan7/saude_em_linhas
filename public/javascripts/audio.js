@@ -140,9 +140,12 @@
 		ui.retryBtn?.classList.remove("hidden");
 	}
 
-	function mostrarMensagem(texto, erro = false) {
+	function mostrarMensagem(texto, tipo = false) {
+		const eErro = tipo === true || tipo === "erro";
+		const eInfo = tipo === "info";
 		ui.message.textContent = texto;
-		ui.message.classList.toggle("mic-message-error", erro);
+		ui.message.classList.toggle("mic-message-error", eErro);
+		ui.message.classList.toggle("mic-message-info", eInfo);
 		ui.message.classList.toggle("hidden", !texto);
 		if (!texto) limparAcoesErro();
 	}
@@ -288,6 +291,7 @@
 		ui.recording.classList.toggle("hidden", estado !== "gravando");
 		ui.review.classList.toggle("hidden", estado !== "revisando");
 		ui.undo.classList.toggle("hidden", estado !== "parado" || trechosDaGravacao.length === 0);
+		slot.dispatchEvent(new CustomEvent("saude:audio-estado", { detail: { estado } }));
 	}
 
 	const mmss = (ms) => {
@@ -499,6 +503,7 @@
 		}
 		stream = novoStream;
 		trechosDaGravacao = [];
+		slot.dispatchEvent(new CustomEvent("saude:audio-iniciado"));
 
 		if (modoAoVivo && contexto) return iniciarAoVivo(pedido, contexto);
 		contexto?.close().catch(() => {});
@@ -948,7 +953,7 @@
 		// Continua gravando no mesmo microfone, agora com o arquivo inteiro
 		iniciarGravador(true);
 		const aviso = `${motivo} Continuamos gravando do jeito antigo: quando terminar, clique em parar e depois em TRANSCREVER.`;
-		mostrarMensagem(aviso, true);
+		mostrarMensagem(aviso, "info");
 		anunciar(aviso);
 	}
 

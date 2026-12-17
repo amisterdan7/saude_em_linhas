@@ -395,4 +395,61 @@ describe('resiliência de voz, telemetria visual e aviso Just-in-Time', () => {
     expect(env3.fetchMock).toHaveBeenCalledTimes(2);
     expect(env3.elements.get('letterInput').value).toBe('Transcrição recuperada.');
   });
+
+  test('na revisão do áudio (#micReview visível), #sendBtn fica discreto (.btn-send-muted) e retoma destaque após TRANSCREVER', async () => {
+    const env = criarAmbiente();
+    envs.push(env);
+    env.aceitarConsentimentos();
+    env.fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ texto: 'Transcrição concluída com mais de dez caracteres.', cortado: false }),
+    });
+
+    const input = env.elements.get('letterInput');
+    const sendBtn = env.elements.get('sendBtn');
+    input.value = 'Texto anterior já suficiente para enviar.';
+    input.dispatchEvent({ type: 'input' });
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+
+    env.elements.get('micStart').click();
+    await flush();
+    env.elements.get('micStop').click();
+
+    expect(env.elements.get('micReview').classList.contains('hidden')).toBe(false);
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(true);
+
+    env.elements.get('micSend').click();
+    await flush();
+
+    expect(env.elements.get('micReview').classList.contains('hidden')).toBe(true);
+    expect(sendBtn.classList.contains('btn-send-muted')).toBe(false);
+  });
+
+  test('iniciar nova gravação após erro 502 oculta #errorBox e resposta offline anteriores', async () => {
+    const env = criarAmbiente();
+    envs.push(env);
+    env.aceitarConsentimentos();
+    env.fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      json: async () => ({ erro: 'IA indisponível no momento.' }),
+    });
+
+    const input = env.elements.get('letterInput');
+    input.value = 'Relato para provocar resposta offline após 502.';
+    input.dispatchEvent({ type: 'input' });
+    env.elements.get('sendBtn').click();
+    await flush();
+
+    expect(env.elements.get('errorBox').classList.contains('hidden')).toBe(false);
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(false);
+    expect(env.elements.get('offlineBadge').classList.contains('hidden')).toBe(false);
+
+    env.elements.get('micStart').click();
+    await flush();
+
+    expect(env.elements.get('errorBox').classList.contains('hidden')).toBe(true);
+    expect(env.elements.get('resultGrid').classList.contains('hidden')).toBe(true);
+    expect(env.elements.get('cvvBar').classList.contains('hidden')).toBe(true);
+  });
 });
